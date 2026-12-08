@@ -28,18 +28,85 @@
     .brand { font-weight: 700; color: #38bdf8; font-size: 1.05rem; }
     nav { display: flex; gap: 8px; flex-wrap: wrap; }
     nav button.ativo { background: #0284c7; color: #fff; border-color: #38bdf8; }
-    main { max-width: 960px; margin: 0 auto; padding: 18px; }
+    main { max-width: 1100px; margin: 0 auto; padding: 18px; }
     .box { background: #10141d; border: 1px solid #1e2636; border-radius: 12px; padding: 16px; margin-bottom: 14px; }
     .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
     #chat-log { max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; }
     .msg { padding: 12px 14px; border-radius: 10px; white-space: pre-wrap; line-height: 1.5; }
     .msg.user { background: #1e3a5f; align-self: flex-end; max-width: 85%; }
     .msg.bot { background: #151b28; border: 1px solid #242f44; align-self: flex-start; width: 100%; }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
-    pre { white-space: pre-wrap; font-family: inherit; margin: 0; line-height: 1.55; color: #cbd5e1; max-height: 360px; overflow-y: auto; }
+    .grid-2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; align-items: start; }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+    pre { white-space: pre-wrap; font-family: inherit; margin: 0; line-height: 1.6; color: #cbd5e1; max-height: 520px; overflow-y: auto; }
     img.gerada { max-width: 100%; border-radius: 12px; border: 1px solid #334155; margin-top: 12px; }
     .audio-bar { background: #0d131f; border: 1px solid #1e3a5f; border-radius: 12px; padding: 12px 16px; margin-bottom: 14px; }
+
+    /* LIVRO COMPLETO COM SCROLL AUTOMÁTICO */
+    #pdf-livro-scroll {
+      position: relative;
+      max-height: 540px;
+      overflow-y: auto;
+      padding-right: 6px;
+      scroll-behavior: smooth;
+    }
+    .book-cover-header {
+      background: #0b101b;
+      border: 1px solid #1e3a5f;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      color: #38bdf8;
+      font-weight: 700;
+      font-size: 0.98rem;
+    }
+    .page-block {
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      border-radius: 10px;
+      background: #0b0f17;
+      border: 1px solid #1b2436;
+      border-left: 3px solid #26334d;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .page-block:hover {
+      border-color: #334155;
+    }
+    .page-block.ativa {
+      background: rgba(56, 189, 248, 0.08);
+      border-color: #0284c7;
+      border-left: 4px solid #38bdf8;
+    }
+    .page-tag {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #38bdf8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .page-body {
+      white-space: pre-wrap;
+      line-height: 1.62;
+      color: #cbd5e1;
+      font-size: 0.94rem;
+    }
+    .chk-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.88rem;
+      color: #cbd5e1;
+      cursor: pointer;
+      user-select: none;
+      background: #161e2e;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid #2a364f;
+    }
+    .chk-label input { width: auto; margin: 0; }
   </style>
 </head>
 <body>
@@ -61,7 +128,7 @@
     </div>
   </div>
 
-  <!-- TELA 2: LOGIN FURTIVO (AEGIS -> SENHA) -->
+  <!-- TELA 2: LOGIN FURTIVO -->
   <div id="tela-login" class="center-screen oculto">
     <div class="card">
       <div id="login-erro" class="erro oculto"></div>
@@ -84,10 +151,6 @@
         </div>
         <button class="btn-full" onclick="verificarSenha()">Entrar</button>
       </div>
-
-      <div style="margin-top:14px;">
-        <button type="button" onclick="resetarCofre()" style="background:transparent; color:#475569; font-size:0.78rem; padding:4px 8px;">↺ Redefinir cofre</button>
-      </div>
     </div>
   </div>
 
@@ -101,6 +164,7 @@
         <button class="btn-sec" onclick="abrirAba('img', this)">🎨 Estúdio Imagem</button>
       </nav>
       <div class="row">
+        <button class="btn-sec" onclick="alterarSenhaMestre()">⚙️ Trocar Senha</button>
         <button class="btn-sec" onclick="mostrarQRBackup()">📱 QR</button>
         <button class="btn-sec" onclick="copiarBackup()">🔑 Backup</button>
         <button style="background:#7f1d1d;" onclick="trancarPainel()">🔒 Trancar</button>
@@ -150,7 +214,7 @@
         </div>
       </section>
 
-      <!-- ABA PDF -->
+      <!-- ABA PDF (LIVRO COMPLETO + SCROLL AUTOMÁTICO) -->
       <section id="aba-pdf" class="oculto">
         <div class="box">
           <div class="row">
@@ -159,21 +223,27 @@
           </div>
           <div class="row oculto" id="pdf-controles" style="margin-top:12px;">
             <button class="btn-sec" onclick="mudarPagina(-1)">◀️ Anterior</button>
-            <input type="number" id="pdf-pag-num" value="1" min="1" style="width:85px; margin:0;" onchange="carregarPagina(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();carregarPagina(this.value);}">
-            <button class="btn-sec" onclick="carregarPagina(document.getElementById('pdf-pag-num').value)">Ir</button>
+            <input type="number" id="pdf-pag-num" value="1" min="1" style="width:90px; margin:0;" onchange="irParaPagina(this.value, true)" onkeydown="if(event.key==='Enter'){event.preventDefault();irParaPagina(this.value, true);}">
+            <button class="btn-sec" onclick="irParaPagina(document.getElementById('pdf-pag-num').value, true)">Ir</button>
             <button class="btn-sec" onclick="mudarPagina(1)">▶️ Próxima</button>
-            <button onclick="falarTexto(textoAtualPDF)">🔊 Ouvir Página</button>
-            <button onclick="falarTexto(resumoAtualPDF)">🎧 Ouvir Resumo</button>
+            <button onclick="ouvirPaginaAtual()">🔊 Ouvir Página</button>
+            <button class="btn-sec" onclick="ouvirResumoAtual()">🎧 Ouvir Resumo</button>
+            <label class="chk-label" title="Quando terminar de ler uma página, vira e lê a próxima automaticamente">
+              <input type="checkbox" id="chk-auto-avancar" checked>
+              🔁 Auto-avançar
+            </label>
           </div>
         </div>
         <div class="grid-2">
           <div class="box">
-            <h3 id="pdf-texto-titulo" style="margin-top:0; color:#38bdf8;">📄 Texto da Página</h3>
-            <pre id="pdf-texto">Selecione um arquivo .pdf acima.</pre>
+            <h3 id="pdf-texto-titulo" style="margin-top:0; color:#38bdf8;">📖 Livro Completo</h3>
+            <div id="pdf-livro-scroll">
+              <div style="color:#94a3b8;">Selecione um arquivo .pdf acima para carregar todo o livro.</div>
+            </div>
           </div>
           <div class="box">
-            <h3 style="margin-top:0; color:#38bdf8;">📝 Resumo Inteligente</h3>
-            <pre id="pdf-resumo">O resumo aparecerá aqui.</pre>
+            <h3 id="pdf-resumo-titulo" style="margin-top:0; color:#38bdf8;">📝 Resumo Inteligente</h3>
+            <pre id="pdf-resumo">O resumo da página selecionada aparecerá aqui.</pre>
           </div>
         </div>
       </section>
@@ -207,7 +277,16 @@
     let SESSAO_API_KEY = '';
     let SESSAO_TOTP_SECRET = '';
     let AUDIO_URL_ATUAL = '';
-    let pdfDoc = null, paginaAtual = 1, totalPaginas = 1, textoAtualPDF = '', resumoAtualPDF = '';
+
+    let pdfDoc = null;
+    let paginaAtual = 1;
+    let totalPaginas = 1;
+    let nomeLivroAtual = '';
+    let textoAtualPDF = '';
+    let resumoAtualPDF = '';
+    let PAGINAS_CACHE = {};
+    let PDF_LOAD_ID = 0;
+    let MODO_LEITURA_LIVRO = false;
 
     const PERSONAS = {
       normal: 'Você é o Sanguis Web, um assistente estratégico, direto, inteligente e objetivo. Responda em português do Brasil.',
@@ -366,13 +445,16 @@
       }
     }
 
-    function resetarCofre() {
-      if (confirm('Deseja apagar o cofre atual deste navegador e criar um novo?')) {
-        localStorage.removeItem(STORAGE_KEY);
-        localStorage.removeItem('sanguis_vault_v2');
-        localStorage.removeItem('sanguis_vault_v1');
-        location.reload();
+    async function alterarSenhaMestre() {
+      const nova = prompt('Digite a nova Senha Mestre definitiva (mín. 4 caracteres):');
+      if (!nova) return;
+      if (nova.trim().length < 4) {
+        alert('A senha precisa ter pelo menos 4 caracteres.');
+        return;
       }
+      const vaultObj = await criptografarDados({ api: SESSAO_API_KEY }, nova.trim());
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ vault: vaultObj, totp: SESSAO_TOTP_SECRET }));
+      alert('Senha atualizada com sucesso! Clique em "🔑 Backup" para copiar a nova chave de backup.');
     }
 
     async function verificarOTP() {
@@ -499,7 +581,10 @@
       btn.style.marginTop = '8px';
       btn.style.display = 'block';
       btn.textContent = '🔊 Ouvir Resposta (Voz Neural PT-BR)';
-      btn.onclick = () => falarTexto(resposta);
+      btn.onclick = () => {
+        MODO_LEITURA_LIVRO = false;
+        falarTexto(resposta, false);
+      };
       respDiv.appendChild(btn);
       log.scrollTop = log.scrollHeight;
     }
@@ -547,20 +632,23 @@
         .replace(/\n+/g, '. ')
         .replace(/\s+/g, ' ')
         .trim()
-        .slice(0, 4500);
+        .slice(0, 5500);
     }
 
-    async function falarTexto(texto) {
+    async function falarTexto(texto, ePaginaDoLivro = false) {
       const limpo = limparTextoParaNarracao(texto || '');
       if (!limpo) return;
 
-      pararAudio();
-      const status = document.getElementById('audio-status');
       const player = document.getElementById('neural-player');
+      player.pause();
+      player.onended = null;
+
+      const status = document.getElementById('audio-status');
       const btnBaixar = document.getElementById('btn-baixar-audio');
       const voz = document.getElementById('voz-neural').value;
+      const rotulo = ePaginaDoLivro ? `Página ${paginaAtual}` : voz;
 
-      status.textContent = `🎙️ Sintetizando voz neural PT-BR (${voz})...`;
+      status.textContent = `🎙️ Sintetizando ${rotulo} (${voz})...`;
 
       const tentativas = [
         {
@@ -627,7 +715,16 @@
             player.playbackRate = parseFloat(document.getElementById('vel-audio').value);
             btnBaixar.href = AUDIO_URL_ATUAL;
             btnBaixar.classList.remove('oculto');
-            status.textContent = `✅ Tocando (${voz} — PT-BR)`;
+            status.textContent = `✅ Lendo ${rotulo} (${voz} — PT-BR)`;
+
+            if (ePaginaDoLivro) {
+              player.onended = () => {
+                if (MODO_LEITURA_LIVRO && document.getElementById('chk-auto-avancar').checked && paginaAtual < totalPaginas) {
+                  mudarPagina(1);
+                }
+              };
+            }
+
             await player.play();
             return;
           }
@@ -646,65 +743,168 @@
     }
 
     function pararAudio() {
+      MODO_LEITURA_LIVRO = false;
       const player = document.getElementById('neural-player');
       if (player) {
+        player.onended = null;
         player.pause();
         player.currentTime = 0;
       }
       document.getElementById('audio-status').textContent = '';
     }
 
+    // --- LEITOR DE LIVRO COMPLETO (SUPORTA 1500+ PÁGINAS) ---
+    async function extrairTextoPagina(num) {
+      if (PAGINAS_CACHE[num] !== undefined) return PAGINAS_CACHE[num];
+      const page = await pdfDoc.getPage(num);
+      const content = await page.getTextContent();
+      let bruto = content.items.map(i => i.str).join(' ');
+      bruto = bruto
+        .replace(/\d{2}\/\d{2}\/\d{4}\s+bcl_\S+\s+https?:\/\/\S+\s+\d+\/\d+/gi, '')
+        .replace(/-\s+/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      PAGINAS_CACHE[num] = bruto;
+      const bodyEl = document.getElementById('page-body-' + num);
+      if (bodyEl) {
+        bodyEl.textContent = bruto || '[Página sem texto selecionável — capa ou imagem]';
+      }
+      return bruto;
+    }
+
+    async function indexarLivroEmSegundoPlano(loadId) {
+      const status = document.getElementById('pdf-status');
+      for (let i = 1; i <= totalPaginas; i++) {
+        if (loadId !== PDF_LOAD_ID) return;
+        if (PAGINAS_CACHE[i] === undefined) {
+          await extrairTextoPagina(i);
+        }
+        if (i % 15 === 0 || i === totalPaginas) {
+          status.textContent = i === totalPaginas
+            ? `${nomeLivroAtual} (${totalPaginas} páginas prontas)`
+            : `Indexando livro: ${i} / ${totalPaginas} páginas...`;
+          await new Promise(r => setTimeout(r, 10));
+        }
+      }
+    }
+
     async function abrirPDFLocal() {
       const file = document.getElementById('pdf-file').files[0];
       if (!file) return;
       const status = document.getElementById('pdf-status');
+      const container = document.getElementById('pdf-livro-scroll');
+
       try {
-        status.textContent = 'Carregando livro...';
+        PDF_LOAD_ID++;
+        const meuLoadId = PDF_LOAD_ID;
+        PAGINAS_CACHE = {};
+        MODO_LEITURA_LIVRO = false;
+        nomeLivroAtual = file.name;
+
+        status.textContent = 'Abrindo livro...';
         const buffer = await file.arrayBuffer();
         pdfDoc = await pdfjsLib.getDocument({ data: buffer }).promise;
         totalPaginas = pdfDoc.numPages;
-        status.textContent = `${file.name} (${totalPaginas} páginas)`;
+
+        // Monta instantaneamente a estrutura completa do livro (rapido ate para 1500+ paginas)
+        const frag = document.createDocumentFragment();
+        const header = document.createElement('div');
+        header.className = 'book-cover-header';
+        header.textContent = `📘 ${nomeLivroAtual} — ${totalPaginas} páginas`;
+        frag.appendChild(header);
+
+        for (let i = 1; i <= totalPaginas; i++) {
+          const bloco = document.createElement('div');
+          bloco.id = 'page-block-' + i;
+          bloco.className = 'page-block';
+          bloco.onclick = () => irParaPagina(i, false);
+
+          const tag = document.createElement('div');
+          tag.className = 'page-tag';
+          tag.innerHTML = `<span>Página ${i}</span><span>${i} / ${totalPaginas}</span>`;
+
+          const body = document.createElement('div');
+          body.id = 'page-body-' + i;
+          body.className = 'page-body';
+          body.textContent = 'Carregando página...';
+
+          bloco.appendChild(tag);
+          bloco.appendChild(body);
+          frag.appendChild(bloco);
+        }
+
+        container.innerHTML = '';
+        container.appendChild(frag);
         document.getElementById('pdf-controles').classList.remove('oculto');
-        carregarPagina(1);
+
+        await irParaPagina(1, true);
+        indexarLivroEmSegundoPlano(meuLoadId);
       } catch (e) {
         status.textContent = 'Erro ao abrir PDF: ' + e.message;
       }
     }
 
-    async function carregarPagina(num) {
-      if (!pdfDoc) return;
-      paginaAtual = Math.max(1, Math.min(parseInt(num) || 1, totalPaginas));
-      document.getElementById('pdf-pag-num').value = paginaAtual;
-      document.getElementById('pdf-texto-titulo').textContent = `📄 Texto da Página (${paginaAtual} / ${totalPaginas})`;
-      document.getElementById('pdf-texto').textContent = 'Extraindo texto...';
-      document.getElementById('pdf-resumo').textContent = 'Gerando resumo...';
-
-      try {
-        const page = await pdfDoc.getPage(paginaAtual);
-        const content = await page.getTextContent();
-        let bruto = content.items.map(i => i.str).join(' ');
-        bruto = bruto
-          .replace(/\d{2}\/\d{2}\/\d{4}\s+bcl_\S+\s+https?:\/\/\S+\s+\d+\/\d+/gi, '')
-          .replace(/-\s+/g, '')
-          .replace(/\s+/g, ' ')
-          .trim();
-
-        textoAtualPDF = bruto;
-        document.getElementById('pdf-texto').textContent = textoAtualPDF || '[Página sem texto selecionável — capa ou imagem]';
-
-        if (textoAtualPDF.length < 20) {
-          resumoAtualPDF = 'Página sem texto do livro (capa, folha em branco ou imagem escaneada). Avance para as próximas páginas.';
-        } else {
-          resumoAtualPDF = await chamarGemini(`Resuma os pontos principais desta página de livro em tópicos curtos e claros (máximo 5 tópicos):\n\n${textoAtualPDF.slice(0, 6000)}`);
-        }
-        document.getElementById('pdf-resumo').textContent = resumoAtualPDF;
-      } catch (e) {
-        document.getElementById('pdf-texto').textContent = 'Falha ao ler página: ' + e.message;
+    function rolarParaBlocoPagina(num) {
+      const container = document.getElementById('pdf-livro-scroll');
+      const bloco = document.getElementById('page-block-' + num);
+      if (container && bloco) {
+        const destino = bloco.offsetTop - container.offsetTop - 8;
+        container.scrollTo({ top: Math.max(0, destino), behavior: 'smooth' });
       }
     }
 
+    async function irParaPagina(num, fazerScroll = true) {
+      if (!pdfDoc) return;
+      const anterior = paginaAtual;
+      paginaAtual = Math.max(1, Math.min(parseInt(num) || 1, totalPaginas));
+
+      document.getElementById('pdf-pag-num').value = paginaAtual;
+      document.getElementById('pdf-texto-titulo').textContent = `📖 ${nomeLivroAtual} (Pág. ${paginaAtual} / ${totalPaginas})`;
+      document.getElementById('pdf-resumo-titulo').textContent = `📝 Resumo Inteligente (Pág. ${paginaAtual})`;
+
+      const blocoAnt = document.getElementById('page-block-' + anterior);
+      if (blocoAnt) blocoAnt.classList.remove('ativa');
+      const blocoNovo = document.getElementById('page-block-' + paginaAtual);
+      if (blocoNovo) blocoNovo.classList.add('ativa');
+
+      if (fazerScroll) rolarParaBlocoPagina(paginaAtual);
+
+      textoAtualPDF = await extrairTextoPagina(paginaAtual);
+
+      // Se a leitura sequencial do livro estiver ativa, ja le esta nova pagina automaticamente
+      if (MODO_LEITURA_LIVRO) {
+        if (textoAtualPDF.length >= 5) {
+          falarTexto(textoAtualPDF, true);
+        } else if (paginaAtual < totalPaginas) {
+          mudarPagina(1);
+          return;
+        }
+      }
+
+      document.getElementById('pdf-resumo').textContent = 'Gerando resumo...';
+      if (textoAtualPDF.length < 20) {
+        resumoAtualPDF = 'Página sem texto do livro (capa, folha em branco ou imagem escaneada).';
+      } else {
+        resumoAtualPDF = await chamarGemini(`Resuma os pontos principais desta página de livro em tópicos curtos e claros (máximo 5 tópicos):\n\n${textoAtualPDF.slice(0, 6000)}`);
+      }
+      document.getElementById('pdf-resumo').textContent = resumoAtualPDF;
+    }
+
     function mudarPagina(delta) {
-      carregarPagina(paginaAtual + delta);
+      irParaPagina(paginaAtual + delta, true);
+    }
+
+    function ouvirPaginaAtual() {
+      if (!pdfDoc) return;
+      MODO_LEITURA_LIVRO = true;
+      rolarParaBlocoPagina(paginaAtual);
+      falarTexto(textoAtualPDF, true);
+    }
+
+    function ouvirResumoAtual() {
+      if (!pdfDoc) return;
+      MODO_LEITURA_LIVRO = false;
+      falarTexto(resumoAtualPDF, false);
     }
 
     function gerarImagem() {
