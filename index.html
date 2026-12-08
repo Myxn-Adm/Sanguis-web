@@ -975,7 +975,7 @@
              ondragleave="this.classList.remove('dragover');"
              ondrop="aoSoltarLivros(event)">
           <div class="row" style="flex:1; min-width:260px;">
-            <input type="text" id="global-book-search" placeholder="Buscar qualquer livro na web e plataformas (ex: Arte da Guerra, Termodinâmica, Investidor Inteligente)..." style="margin:0; flex:1;" onkeydown="if(event.key==='Enter')buscarLivrosWeb()">
+            <input type="text" id="global-book-search" placeholder="Buscar qualquer livro na web e plataformas (ex: Arte da Guerra, Termodinâmica, Investidor Inteligente)..." style="margin:0; flex:1;" oninput="filtrarCatalogoAoDigitar(this.value)" onkeydown="if(event.key==='Enter')buscarLivrosWeb()">
             <button onclick="buscarLivrosWeb()">Pesquisar</button>
           </div>
           <div class="row">
@@ -1228,6 +1228,7 @@
             sanguis_vault_v3: cofre,
             sanguis_login_mestre: localStorage.getItem("sanguis_login_mestre") || "",
             sanguis_hash_mestre: localStorage.getItem("sanguis_hash_mestre") || "",
+            sanguis_grifos_sync: JSON.stringify(Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith("sanguis_hl_") || k.startsWith("sanguis_bm_")))),
             updatedAt: agora
           })
         });
@@ -1261,6 +1262,7 @@
           _setItemOriginal(STORAGE_KEY, typeof remoto === "string" ? remoto : JSON.stringify(remoto));
           if (rec.sanguis_login_mestre) _setItemOriginal("sanguis_login_mestre", rec.sanguis_login_mestre);
           if (rec.sanguis_hash_mestre) _setItemOriginal("sanguis_hash_mestre", rec.sanguis_hash_mestre);
+          if (rec.sanguis_grifos_sync) { try { Object.entries(JSON.parse(rec.sanguis_grifos_sync)).forEach(([k, v]) => _setItemOriginal(k, v)); } catch {} }
           _setItemOriginal("sanguis_vault_ts", String(remoteTime));
         } else if (!remoto && localStorage.getItem(STORAGE_KEY)) {
           await window.enviarCofreParaNuvem();
@@ -1274,7 +1276,7 @@
 
     localStorage.setItem = function (chave, valor) {
       _setItemOriginal(chave, valor);
-      if (chave === STORAGE_KEY || chave === "sanguis_hash_mestre") {
+      if (chave === STORAGE_KEY || chave === "sanguis_hash_mestre" || chave.startsWith("sanguis_hl_") || chave.startsWith("sanguis_bm_")) {
         window.enviarCofreParaNuvem();
       }
     };
@@ -1645,32 +1647,36 @@
       for (const cat of CATALOGO_ASSUNTOS) {
         for (const l of cat.livros) todos.push({ ...l, categoria: cat.titulo });
       }
-      for (const item of todos) {
-        const chave = item.titulo.toLowerCase();
-        if (META_LIVROS_CACHE[chave]?.capa) continue;
-        const meta = await buscarMetadadosGoogleBooks(item.titulo, item.autor);
-        if (meta && (meta.capa || meta.precoLive)) {
-          document.querySelectorAll(`.book-poster[data-book-title="${CSS.escape(chave)}"]`).forEach(card => {
-            if (meta.capa) {
-              const cover = card.querySelector('.poster-cover');
-              const fb = cover?.querySelector('.poster-fallback');
-              if (fb) {
-                const img = document.createElement('img');
-                img.src = meta.capa;
-                img.alt = item.titulo;
-                fb.replaceWith(img);
+      const pendentes = todos.filter(it => !META_LIVROS_CACHE[it.titulo.toLowerCase()]?.capa);
+
+      for (let i = 0; i < pendentes.length; i += 6) {
+        const lote = pendentes.slice(i, i + 6);
+        await Promise.all(lote.map(async (item) => {
+          const chave = item.titulo.toLowerCase();
+          const meta = await buscarMetadadosGoogleBooks(item.titulo, item.autor);
+          if (meta && (meta.capa || meta.precoLive)) {
+            document.querySelectorAll(`.book-poster[data-book-title="${CSS.escape(chave)}"]`).forEach(card => {
+              if (meta.capa) {
+                const cover = card.querySelector('.poster-cover');
+                const fb = cover?.querySelector('.poster-fallback');
+                if (fb) {
+                  const img = document.createElement('img');
+                  img.src = meta.capa;
+                  img.alt = item.titulo;
+                  img.referrerPolicy = 'no-referrer';
+                  fb.replaceWith(img);
+                }
               }
+              if (meta.precoLive) {
+                const tag = card.querySelector('.poster-price-tag');
+                if (tag) tag.textContent = meta.precoLive;
+              }
+            });
+            if (document.getElementById('hero-title')?.textContent === item.titulo) {
+              atualizarHeroShowcase(item);
             }
-            if (meta.precoLive) {
-              const tag = card.querySelector('.poster-price-tag');
-              if (tag) tag.textContent = meta.precoLive;
-            }
-          });
-          if (document.getElementById('hero-title')?.textContent === item.titulo) {
-            atualizarHeroShowcase(item);
           }
-        }
-        await new Promise(r => setTimeout(r, 120));
+        }));
       }
     }
 
@@ -1704,6 +1710,14 @@
           <button class="btn-sec" onclick="document.getElementById('lib-file-input').click()">Já Tenho o PDF</button>
         `;
       }
+    }
+    
+    function filtrarCatalogoAoDigitar(texto) {
+      const q = (texto || '').toLowerCase().trim();
+      document.querySelectorAll('.book-poster').forEach(card => {
+        const match = !q || card.textContent.toLowerCase().includes(q);
+        card.style.display = match ? '' : 'none';
+      });
     }
 
     async function buscarLivrosWeb() {
@@ -2219,7 +2233,34 @@
     }
 
     async function renderizarBibliotecaNetflix() {
-      const livros = await listarLivrosDB();
+      const livrosBrutos = await listarLivrosDB();
+
+      // Remove cópias duplicadas mantendo apenas a que tem maior progresso
+      const mapaUnicos = new Map();
+      const idsParaApagar = [];
+      for (const b of livrosBrutos) {
+        const chave = `${(b.title || b.fileName || '').toLowerCase().trim()}_${b.totalPages || 0}`;
+        if (!mapaUnicos.has(chave)) {
+          mapaUnicos.set(chave, b);
+        } else {
+          const ant = mapaUnicos.get(chave);
+          const progNovo = (b.finished ? 999999 : (b.currentPage || 1));
+          const progAnt = (ant.finished ? 999999 : (ant.currentPage || 1));
+          if (progNovo > progAnt) {
+            idsParaApagar.push(ant.id);
+            mapaUnicos.set(chave, b);
+          } else {
+            idsParaApagar.push(b.id);
+          }
+        }
+      }
+      if (idsParaApagar.length > 0) {
+        const db = await abrirBibliotecaDB();
+        const tx = db.transaction('books', 'readwrite');
+        for (const idDel of idsParaApagar) tx.objectStore('books').delete(idDel);
+      }
+
+      const livros = Array.from(mapaUnicos.values());
       document.getElementById('lib-count').textContent = livros.length;
 
       const shelfTodos = document.getElementById('shelf-todos');
@@ -2240,12 +2281,17 @@
         shelfTodos.appendChild(criarCardPosterLivro(b, false));
       }
 
-      const historico = [...livros].sort((a, b) => (b.lastReadAt || 0) - (a.lastReadAt || 0));
-      if (historico.length > 0) {
+      // Exibe EXATAMENTE 1 livro (o último em andamento) em Continuar Lendo
+      const emAndamento = [...livros]
+        .filter(b => !b.finished && (b.currentPage || 1) > 1)
+        .sort((a, b) => (b.lastReadAt || 0) - (a.lastReadAt || 0))
+        .slice(0, 1);
+
+      if (emAndamento.length > 0) {
         secCont.classList.remove('oculto');
-        for (const b of historico) {
-          shelfHist.appendChild(criarCardPosterLivro(b, true));
-        }
+        shelfHist.appendChild(criarCardPosterLivro(emAndamento[0], true));
+      } else {
+        secCont.classList.add('oculto');
       }
     }
 
@@ -2382,25 +2428,21 @@ Responda SOMENTE com um array JSON válido neste formato:
       shelfRec.innerHTML = '';
 
       const livrosDB = await listarLivrosDB();
-      const mapaDB = {};
-      for (const b of livrosDB) mapaDB[b.id] = b;
+      const titulosLocais = new Set(livrosDB.map(b => (b.title || '').toLowerCase().trim()));
+      const filtrados = lista.filter(item => {
+        const tituloNorm = (item.titulo || '').toLowerCase().trim();
+        return item.origem !== 'biblioteca' && !titulosLocais.has(tituloNorm);
+      });
 
-      for (const item of lista) {
-        const naBib = item.origem === 'biblioteca' && item.bookId && mapaDB[item.bookId];
-        const bookLocal = naBib ? mapaDB[item.bookId] : null;
+      await Promise.all(filtrados.map(item => buscarMetadadosGoogleBooks(item.titulo, item.autor || '')));
 
-        if (bookLocal) {
-          const card = criarCardPosterLivro(bookLocal, true);
-          shelfRec.appendChild(card);
-        } else {
-          await buscarMetadadosGoogleBooks(item.titulo, item.autor || '');
-          const card = criarCardCatalogoExterno(
-            { ...item, sinopse: item.motivo },
-            item.match || 'RECOMENDADO',
-            'crimson'
-          );
-          shelfRec.appendChild(card);
-        }
+      for (const item of filtrados) {
+        const card = criarCardCatalogoExterno(
+          { ...item, sinopse: item.motivo },
+          item.match || 'RECOMENDADO',
+          'crimson'
+        );
+        shelfRec.appendChild(card);
       }
     }
 
@@ -3459,7 +3501,9 @@ ${trecho.slice(0, 5500)}`;
       paginaAtual = Math.max(1, Math.min(parseInt(num) || 1, totalPaginas));
 
       document.getElementById('pdf-pag-num').value = paginaAtual;
-      document.getElementById('pdf-texto-titulo').textContent = `${nomeLivroAtual} — Página ${paginaAtual} de ${totalPaginas}`;
+      const pctLido = totalPaginas > 0 ? Math.round((paginaAtual / totalPaginas) * 100) : 0;
+      const minsRest = Math.max(1, Math.round((totalPaginas - paginaAtual) * 1.4));
+      document.getElementById('pdf-texto-titulo').textContent = `${nomeLivroAtual} — Pág. ${paginaAtual}/${totalPaginas} (${pctLido}% • ~${minsRest} min restantes)`;
       document.getElementById('pdf-resumo-titulo').textContent = `Síntese Executiva — Página ${paginaAtual}`;
 
       const blocoAnt = document.getElementById('page-block-' + anterior);
