@@ -1502,6 +1502,24 @@
     }
 
     // --- ENRIQUECIMENTO DE CAPAS REAIS (GOOGLE BOOKS + OPEN LIBRARY) & PREÇOS ---
+    const CAPAS_ISBN_CATALOGO = {
+      'trabalho focado (deep work)': '9781455586691',
+      'a psicologia financeira': '9780857197689',
+      'o investidor inteligente': '9780060555665',
+      'código limpo': '9780132350884'
+    };
+
+    function testarImagemCarrega(url) {
+      return new Promise(resolve => {
+        if (!url) return resolve(false);
+        const img = new Image();
+        img.referrerPolicy = 'no-referrer';
+        img.onload = () => resolve(img.naturalWidth > 20 && img.naturalHeight > 20);
+        img.onerror = () => resolve(false);
+        img.src = url;
+      });
+    }
+
     async function buscarMetadadosGoogleBooks(titulo, autor = '') {
       const chave = titulo.toLowerCase();
       const cached = META_LIVROS_CACHE[chave];
@@ -1509,56 +1527,66 @@
         return cached;
       }
 
-      const tituloBase = titulo.split(':')[0].trim();
+      const tituloBase = titulo.split(':')[0].replace(/\([^)]*\)/g, '').trim();
       let capa = '';
-      let precoLive = '';
-      let buyLink = '';
-      let sinopse = '';
-      let paginas = 0;
+      let precoLive = cached?.precoLive || '';
+      let buyLink = cached?.buyLink || '';
+      let sinopse = cached?.sinopse || '';
+      let paginas = cached?.paginas || 0;
 
+      // 1. Consulta direta por ISBN na CDN da Open Library (sem limite de taxa)
+      const isbnDireto = CAPAS_ISBN_CATALOGO[chave];
+      if (isbnDireto) {
+        const urlIsbn = `https://covers.openlibrary.org/b/isbn/${isbnDireto}-M.jpg?default=false`;
+        if (await testarImagemCarrega(urlIsbn)) {
+          capa = urlIsbn;
+        }
+      }
+
+      // 2. Consulta Google Books e Open Library (busca geral q= sem parênteses)
       try {
         const q = encodeURIComponent(`${tituloBase} ${autor}`.trim());
-        const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=5&country=BR`);
-        const d = await r.json();
-        const items = d.items || [];
+        const [resGB, resOL] = await Promise.allSettled([
+          fetch(`https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=4&country=BR`).then(r => r.ok ? r.json() : null),
+          !capa
+            ? fetch(`https://openlibrary.org/search.json?q=${q}&limit=3&fields=cover_i`).then(r => r.ok ? r.json() : null)
+            : Promise.resolve(null)
+        ]);
 
-        for (const it of items) {
-          const v = it.volumeInfo || {};
-          const s = it.saleInfo || {};
-          const img = v.imageLinks?.thumbnail || v.imageLinks?.smallThumbnail || '';
-          if (!capa && img) {
-            capa = img.replace(/^http:\/\//i, 'https://').replace('&edge=curl', '').replace('zoom=5', 'zoom=1');
+        if (resGB.status === 'fulfilled' && resGB.value?.items) {
+          for (const it of resGB.value.items) {
+            const v = it.volumeInfo || {};
+            const s = it.saleInfo || {};
+            const img = v.imageLinks?.thumbnail || v.imageLinks?.smallThumbnail || '';
+            if (!capa && img) {
+              capa = img.replace(/^http:\/\//i, 'https://').replace('&edge=curl', '').replace('zoom=5', 'zoom=1');
+            }
+            if (!precoLive && (s.retailPrice?.amount || s.listPrice?.amount)) {
+              const val = s.retailPrice?.amount || s.listPrice?.amount;
+              precoLive = `R$ ${Number(val).toFixed(2).replace('.', ',')}`;
+              buyLink = s.buyLink || v.infoLink || '';
+            }
+            if (!sinopse && v.description) sinopse = v.description;
+            if (!paginas && v.pageCount) paginas = v.pageCount;
+            if (!buyLink && v.infoLink) buyLink = v.infoLink;
+            if (capa && precoLive) break;
           }
-          if (!precoLive && (s.retailPrice?.amount || s.listPrice?.amount)) {
-            const val = s.retailPrice?.amount || s.listPrice?.amount;
-            precoLive = `R$ ${Number(val).toFixed(2).replace('.', ',')}`;
-            buyLink = s.buyLink || v.infoLink || '';
+        }
+
+        if (!capa && resOL.status === 'fulfilled' && resOL.value?.docs) {
+          const docComCapa = resOL.value.docs.find(doc => doc.cover_i);
+          if (docComCapa?.cover_i) {
+            capa = `https://covers.openlibrary.org/b/id/${docComCapa.cover_i}-M.jpg`;
           }
-          if (!sinopse && v.description) sinopse = v.description;
-          if (!paginas && v.pageCount) paginas = v.pageCount;
-          if (!buyLink && v.infoLink) buyLink = v.infoLink;
-          if (capa && precoLive) break;
         }
       } catch {}
 
-      if (!capa) {
-        try {
-          const olUrl = `https://openlibrary.org/search.json?title=${encodeURIComponent(tituloBase)}&author=${encodeURIComponent(autor)}&limit=3`;
-          const rOl = await fetch(olUrl);
-          const dOl = await rOl.json();
-          const docComCapa = (dOl.docs || []).find(doc => doc.cover_i);
-          if (docComCapa && docComCapa.cover_i) {
-            capa = `https://covers.openlibrary.org/b/id/${docComCapa.cover_i}-M.jpg`;
-          }
-        } catch {}
-      }
-
       const meta = {
         capa,
-        precoLive: precoLive || (cached?.precoLive || ''),
-        buyLink: buyLink || (cached?.buyLink || ''),
-        sinopse: sinopse || (cached?.sinopse || ''),
-        paginas: paginas || (cached?.paginas || 0),
+        precoLive,
+        buyLink,
+        sinopse,
+        paginas,
         ts: Date.now()
       };
       META_LIVROS_CACHE[chave] = meta;
@@ -1649,8 +1677,8 @@
       }
       const pendentes = todos.filter(it => !META_LIVROS_CACHE[it.titulo.toLowerCase()]?.capa);
 
-      for (let i = 0; i < pendentes.length; i += 6) {
-        const lote = pendentes.slice(i, i + 6);
+      for (let i = 0; i < pendentes.length; i += 3) {
+        const lote = pendentes.slice(i, i + 3);
         await Promise.all(lote.map(async (item) => {
           const chave = item.titulo.toLowerCase();
           const meta = await buscarMetadadosGoogleBooks(item.titulo, item.autor);
@@ -1677,6 +1705,7 @@
             }
           }
         }));
+        await new Promise(r => setTimeout(r, 250));
       }
     }
 
