@@ -11,7 +11,7 @@
     body { margin: 0; background: #080a0f; color: #e2e8f0; min-height: 100vh; }
     .center-screen { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 16px; }
     .card { background: #10141d; border: 1px solid #1e2636; border-radius: 14px; padding: 26px; width: 100%; max-width: 380px; text-align: center; box-shadow: 0 20px 40px rgba(0,0,0,0.6); }
-    .qr-box { background: #fff; padding: 10px; border-radius: 10px; display: inline-block; margin: 12px 0 18px; }
+    .qr-box { background: #fff; padding: 10px; border-radius: 10px; display: inline-block; margin: 6px 0 16px; }
     .pass-wrap { position: relative; margin-bottom: 12px; }
     .pass-wrap input { margin-bottom: 0; padding-right: 44px; }
     .eye-btn { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: #94a3b8; padding: 6px; font-size: 1.05rem; cursor: pointer; }
@@ -49,10 +49,10 @@
       <h3 style="margin:0 0 14px; color:#38bdf8;">⚙️ Inicialização do Cofre</h3>
       <div id="setup-erro" class="erro oculto"></div>
       <div class="pass-wrap">
-        <input type="password" id="setup-senha" placeholder="Crie sua Senha Mestre">
+        <input type="password" id="setup-senha" placeholder="Crie sua Senha Mestre" onkeydown="if(event.key==='Enter')criarCofre()">
         <button type="button" class="eye-btn" onclick="alternarOlho('setup-senha')">👁️</button>
       </div>
-      <input type="password" id="setup-api" placeholder="Cole sua GEMINI_API_KEY">
+      <input type="password" id="setup-api" placeholder="Cole sua GEMINI_API_KEY" onkeydown="if(event.key==='Enter')criarCofre()">
       <button class="btn-full" onclick="criarCofre()">Gerar Cofre & QR Code</button>
       <hr style="border:0; border-top:1px solid #1e2636; margin:16px 0;">
       <input type="text" id="import-token" placeholder="Ou cole aqui uma Chave de Backup...">
@@ -67,17 +67,18 @@
 
       <div id="etapa-qr" class="oculto">
         <div class="qr-box"><div id="qrcode-canvas"></div></div>
-        <button class="btn-full" onclick="concluirPareamento()">Continuar →</button>
+        <input type="text" id="qr-confirm-otp" class="otp" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••" onkeydown="if(event.key==='Enter')confirmarPareamento()">
+        <button class="btn-full" onclick="confirmarPareamento()">Confirmar →</button>
       </div>
 
       <div id="etapa-otp">
-        <input type="text" id="login-otp" class="otp" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••">
+        <input type="text" id="login-otp" class="otp" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••" onkeydown="if(event.key==='Enter')verificarOTP()">
         <button class="btn-full" onclick="verificarOTP()">→</button>
       </div>
 
       <div id="etapa-senha" class="oculto">
         <div class="pass-wrap">
-          <input type="password" id="login-senha" placeholder="••••••••">
+          <input type="password" id="login-senha" placeholder="••••••••" onkeydown="if(event.key==='Enter')verificarSenha()">
           <button type="button" class="eye-btn" onclick="alternarOlho('login-senha')">👁️</button>
         </div>
         <button class="btn-full" onclick="verificarSenha()">Entrar</button>
@@ -123,7 +124,7 @@
             <button class="btn-sec" onclick="pararAudio()">⏹️ Parar Áudio</button>
           </div>
           <div id="chat-log"></div>
-          <textarea id="chat-input" rows="3" placeholder="Digite sua mensagem..."></textarea>
+          <textarea id="chat-input" rows="3" placeholder="Digite sua mensagem..." onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();enviarChat();}"></textarea>
           <div class="row">
             <button onclick="enviarChat()">Enviar</button>
             <button class="btn-sec" onclick="document.getElementById('chat-log').innerHTML=''">Limpar Tela</button>
@@ -178,8 +179,11 @@
   </div>
 
   <script>
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-    const STORAGE_KEY = 'sanguis_vault_v2';
+    if (typeof pdfjsLib !== 'undefined') {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    const STORAGE_KEY = 'sanguis_vault_v3';
     let OTP_VALIDADO = false;
     let SESSAO_API_KEY = '';
     let SESSAO_TOTP_SECRET = '';
@@ -263,15 +267,18 @@
       return code.toString().padStart(6, '0');
     }
 
+    // Tolera ate +-5 minutos de diferenca entre relogio do PC e do celular
     async function validarCodigoAegis(secret, codigoDigitado) {
-      const limpo = codigoDigitado.replace(/\s+/g, '');
-      for (let w of [-2, -1, 0, 1, 2]) {
+      const limpo = codigoDigitado.replace(/\D/g, '');
+      if (limpo.length !== 6) return false;
+      for (let w = -10; w <= 10; w++) {
         if ((await gerarTOTP(secret, w)) === limpo) return true;
       }
       return false;
     }
 
     window.onload = () => {
+      if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
         document.getElementById('tela-setup').classList.remove('oculto');
@@ -299,8 +306,32 @@
       document.getElementById('etapa-otp').classList.add('oculto');
       document.getElementById('etapa-qr').classList.remove('oculto');
 
+      const qrDiv = document.getElementById('qrcode-canvas');
+      qrDiv.innerHTML = '';
       const uri = `otpauth://totp/SanguisWeb:Acesso?secret=${totpSecret}&issuer=SanguisWeb`;
-      new QRCode(document.getElementById('qrcode-canvas'), { text: uri, width: 190, height: 190 });
+      new QRCode(qrDiv, { text: uri, width: 190, height: 190 });
+      document.getElementById('qr-confirm-otp').focus();
+    }
+
+    async function confirmarPareamento() {
+      const otp = document.getElementById('qr-confirm-otp').value.trim();
+      const err = document.getElementById('login-erro');
+      err.classList.add('oculto');
+
+      const obj = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      const ok = await validarCodigoAegis(obj.totp, otp);
+      if (!ok) {
+        err.textContent = 'Código não bate. Confira a nova entrada SanguisWeb no Aegis e tente novamente.';
+        err.classList.remove('oculto');
+        document.getElementById('qr-confirm-otp').value = '';
+        document.getElementById('qr-confirm-otp').focus();
+        return;
+      }
+
+      OTP_VALIDADO = true;
+      document.getElementById('etapa-qr').classList.add('oculto');
+      document.getElementById('etapa-senha').classList.remove('oculto');
+      document.getElementById('login-senha').focus();
     }
 
     function importarCofre() {
@@ -320,29 +351,24 @@
     function resetarCofre() {
       if (confirm('Deseja apagar o cofre atual deste navegador e criar um novo?')) {
         localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem('sanguis_vault_v2');
         localStorage.removeItem('sanguis_vault_v1');
         location.reload();
       }
-    }
-
-    function concluirPareamento() {
-      document.getElementById('etapa-qr').classList.add('oculto');
-      document.getElementById('etapa-otp').classList.remove('oculto');
-      document.getElementById('login-otp').focus();
     }
 
     async function verificarOTP() {
       const otp = document.getElementById('login-otp').value.trim();
       const err = document.getElementById('login-erro');
       err.classList.add('oculto');
-      if (otp.length !== 6) return;
 
       const obj = JSON.parse(localStorage.getItem(STORAGE_KEY));
       const ok = await validarCodigoAegis(obj.totp, otp);
       if (!ok) {
-        err.textContent = 'Código do Aegis inválido ou expirado.';
+        err.textContent = 'Código inválido ou expirado.';
         err.classList.remove('oculto');
         document.getElementById('login-otp').value = '';
+        document.getElementById('login-otp').focus();
         return;
       }
 
@@ -385,7 +411,9 @@
     function mostrarQRBackup() {
       const uri = `otpauth://totp/SanguisWeb:Acesso?secret=${SESSAO_TOTP_SECRET}&issuer=SanguisWeb`;
       const w = window.open('', '_blank', 'width=300,height=320');
-      w.document.write(`<body style="background:#080a0f;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;"><div id="q" style="background:#fff;padding:12px;border-radius:12px;"></div><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script><script>new QRCode(document.getElementById('q'),{text:'${uri}',width:200,height:200});<\/script></body>`);
+      if (!w) return alert('Permita pop-ups para visualizar o QR Code.');
+      w.document.write(`<!DOCTYPE html><html><body style="background:#080a0f;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;"><div id="q" style="background:#fff;padding:12px;border-radius:12px;"></div><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script><script>window.onload=function(){new QRCode(document.getElementById('q'),{text:'${uri}',width:200,height:200});};<\/script></body></html>`);
+      w.document.close();
     }
 
     function copiarBackup() {
@@ -402,18 +430,29 @@
     }
 
     async function chamarGemini(prompt, sistema = PERSONAS.normal) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${SESSAO_API_KEY}`;
-      const r = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: sistema }] },
-          contents: [{ role: 'user', parts: [{ text: prompt }] }]
-        })
-      });
-      const d = await r.json();
-      if (!r.ok) return 'Erro Gemini: ' + (d.error?.message || r.status);
-      return d.candidates[0].content.parts[0].text;
+      const modelos = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+      let ultimoErro = '';
+      for (const modelo of modelos) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent?key=${SESSAO_API_KEY}`;
+          const r = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: sistema }] },
+              contents: [{ role: 'user', parts: [{ text: prompt }] }]
+            })
+          });
+          const d = await r.json();
+          if (r.ok && d.candidates?.[0]?.content?.parts?.[0]?.text) {
+            return d.candidates[0].content.parts[0].text;
+          }
+          ultimoErro = d.error?.message || `HTTP ${r.status}`;
+        } catch (e) {
+          ultimoErro = e.message;
+        }
+      }
+      return 'Erro Gemini: ' + ultimoErro;
     }
 
     async function enviarChat() {
@@ -422,7 +461,12 @@
       if (!texto) return;
       input.value = '';
       const log = document.getElementById('chat-log');
-      log.innerHTML += `<div class="msg user">${texto}</div>`;
+
+      const userDiv = document.createElement('div');
+      userDiv.className = 'msg user';
+      userDiv.textContent = texto;
+      log.appendChild(userDiv);
+
       const respDiv = document.createElement('div');
       respDiv.className = 'msg bot';
       respDiv.textContent = 'Processando...';
@@ -431,6 +475,7 @@
 
       const resposta = await chamarGemini(texto, PERSONAS[document.getElementById('chat-modo').value]);
       respDiv.textContent = resposta;
+
       const btn = document.createElement('button');
       btn.className = 'btn-sec';
       btn.style.marginTop = '8px';
@@ -442,28 +487,36 @@
     }
 
     function falarTexto(texto) {
-      if (!texto) return;
+      if (!texto || !('speechSynthesis' in window)) return;
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(texto);
       utter.lang = 'pt-BR';
+      const vozes = window.speechSynthesis.getVoices();
+      const vozPT = vozes.find(v => v.lang.toLowerCase().includes('pt-br')) || vozes.find(v => v.lang.toLowerCase().startsWith('pt'));
+      if (vozPT) utter.voice = vozPT;
       utter.rate = parseFloat(document.getElementById('vel-audio').value);
       window.speechSynthesis.speak(utter);
     }
 
     function pararAudio() {
-      window.speechSynthesis.cancel();
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     }
 
     async function abrirPDFLocal() {
       const file = document.getElementById('pdf-file').files[0];
       if (!file) return;
-      document.getElementById('pdf-status').textContent = 'Carregando livro...';
-      const buffer = await file.arrayBuffer();
-      pdfDoc = await pdfjsLib.getDocument({ data: buffer }).promise;
-      totalPaginas = pdfDoc.numPages;
-      document.getElementById('pdf-status').textContent = `${file.name} (${totalPaginas} páginas)`;
-      document.getElementById('pdf-controles').classList.remove('oculto');
-      carregarPagina(1);
+      const status = document.getElementById('pdf-status');
+      try {
+        status.textContent = 'Carregando livro...';
+        const buffer = await file.arrayBuffer();
+        pdfDoc = await pdfjsLib.getDocument({ data: buffer }).promise;
+        totalPaginas = pdfDoc.numPages;
+        status.textContent = `${file.name} (${totalPaginas} páginas)`;
+        document.getElementById('pdf-controles').classList.remove('oculto');
+        carregarPagina(1);
+      } catch (e) {
+        status.textContent = 'Erro ao abrir PDF: ' + e.message;
+      }
     }
 
     async function carregarPagina(num) {
@@ -473,17 +526,21 @@
       document.getElementById('pdf-texto').textContent = 'Extraindo texto...';
       document.getElementById('pdf-resumo').textContent = 'Gerando resumo...';
 
-      const page = await pdfDoc.getPage(paginaAtual);
-      const content = await page.getTextContent();
-      textoAtualPDF = content.items.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim();
-      document.getElementById('pdf-texto').textContent = textoAtualPDF || '[Página sem texto selecionável]';
+      try {
+        const page = await pdfDoc.getPage(paginaAtual);
+        const content = await page.getTextContent();
+        textoAtualPDF = content.items.map(i => i.str).join(' ').replace(/-\s+/g, '').replace(/\s+/g, ' ').trim();
+        document.getElementById('pdf-texto').textContent = textoAtualPDF || '[Página sem texto selecionável]';
 
-      if (textoAtualPDF.length < 15) {
-        resumoAtualPDF = 'Página sem texto selecionável.';
-      } else {
-        resumoAtualPDF = await chamarGemini(`Resuma os pontos principais desta página de livro em tópicos curtos e claros (máximo 5 tópicos):\n\n${textoAtualPDF.slice(0, 6000)}`);
+        if (textoAtualPDF.length < 15) {
+          resumoAtualPDF = 'Página sem texto selecionável.';
+        } else {
+          resumoAtualPDF = await chamarGemini(`Resuma os pontos principais desta página de livro em tópicos curtos e claros (máximo 5 tópicos):\n\n${textoAtualPDF.slice(0, 6000)}`);
+        }
+        document.getElementById('pdf-resumo').textContent = resumoAtualPDF;
+      } catch (e) {
+        document.getElementById('pdf-texto').textContent = 'Falha ao ler página: ' + e.message;
       }
-      document.getElementById('pdf-resumo').textContent = resumoAtualPDF;
     }
 
     function mudarPagina(delta) {
@@ -496,7 +553,28 @@
       const estilo = document.getElementById('img-estilo').value;
       const seed = Math.floor(Math.random() * 999999);
       const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt + ', ' + estilo + ', high detail, 8k')}?width=1024&height=1024&seed=${seed}&nologo=true`;
-      document.getElementById('img-resultado').innerHTML = `<img class="gerada" src="${url}"><br><a style="display:inline-block;margin-top:10px;background:#0284c7;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600;" href="${url}" target="_blank">Abrir / Baixar HD</a>`;
+
+      const box = document.getElementById('img-resultado');
+      box.innerHTML = '<p id="img-loading" style="color:#38bdf8;">⏳ Gerando imagem HD, aguarde alguns segundos...</p>';
+
+      const img = document.createElement('img');
+      img.className = 'gerada';
+      img.src = url;
+      img.onload = () => {
+        const ld = document.getElementById('img-loading');
+        if (ld) ld.remove();
+        const link = document.createElement('a');
+        link.href = url;
+        link.target = '_blank';
+        link.textContent = 'Abrir / Baixar HD';
+        link.style.cssText = 'display:inline-block;margin-top:10px;background:#0284c7;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600;';
+        box.appendChild(document.createElement('br'));
+        box.appendChild(link);
+      };
+      img.onerror = () => {
+        box.innerHTML = '<p style="color:#fca5a5;">Falha ao carregar imagem. Clique novamente em Gerar Imagem HD.</p>';
+      };
+      box.appendChild(img);
     }
   </script>
 </body>
