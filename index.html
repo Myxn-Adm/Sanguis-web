@@ -825,11 +825,17 @@
 </head>
 <body>
 
-  <!-- TELA 2: AUTENTICAÇÃO ÚNICA (LOGIN + SENHA + 2FA + RESTAURAR BACKUP) -->
+  <!-- TELA 2: AUTENTICAÇÃO ÚNICA -->
   <div id="tela-login" class="center-screen">
     <div class="card">
       <div class="brand-mark" style="margin-bottom:20px;"><span class="brand-dot"></span> SANGUIS</div>
-      <div id="login-erro" class="erro oculto"></div>
+
+      <!-- Elementos invisíveis de compatibilidade com o motor do cofre -->
+      <div id="tela-setup" style="display:none;"></div>
+      <div id="login-erro" style="display:none;"></div>
+      <div id="etapa-qr" style="display:none;"><div id="qrcode-canvas"></div></div>
+      <div id="etapa-otp" style="display:none;"></div>
+      <div id="etapa-senha" style="display:none;"></div>
 
       <input type="text" id="login-usuario" placeholder="Login" autocomplete="off"
         onkeydown="if(event.key==='Enter')entrarSistemaSanguis()">
@@ -842,10 +848,12 @@
         </button>
       </div>
 
-      <input type="text" id="login-otp" class="otp" inputmode="numeric" maxlength="6" autocomplete="off"
-        placeholder="Código 2FA (Aegis)" onkeydown="if(event.key==='Enter')entrarSistemaSanguis()">
+      <input type="password" id="login-otp" class="otp" inputmode="numeric" maxlength="6" autocomplete="off"
+        placeholder="******" onkeydown="if(event.key==='Enter')entrarSistemaSanguis()">
 
-      <button type="button" class="btn-full" onclick="entrarSistemaSanguis()">Entrar</button>
+      <button type="button" id="btn-entrar-sanguis" class="btn-full" onclick="entrarSistemaSanguis()">Entrar</button>
+
+      <div id="sanguis-feedback" style="display:none; margin-top:12px; padding:10px; border-radius:8px; font-size:0.83rem; text-align:center; line-height:1.4;"></div>
 
       <hr style="border:0; border-top:1px solid var(--border-subtle); margin:18px 0;">
 
@@ -853,7 +861,7 @@
       <button type="button" class="btn-full btn-sec" onclick="document.getElementById('import-file-externo').click()">
         Restaurar Backup (.sanguis)
       </button>
-      <div id="backup-externo-status" style="margin-top:10px; font-size:0.8rem; color:#4ADE80; text-align:center;" class="oculto"></div>
+      <div id="backup-externo-status" style="margin-top:10px; font-size:0.8rem; color:#4ADE80; text-align:center; display:none;"></div>
     </div>
   </div>
 
@@ -3709,65 +3717,142 @@ ${trecho.slice(0, 5500)}`;
     await importarIndexedDB(pacote.indexedDB || {});
   }
 
+  function exibirFeedbackLogin(texto, tipo = "erro") {
+    const box = document.getElementById("sanguis-feedback");
+    if (!box) return;
+    if (!texto) {
+      box.style.display = "none";
+      box.textContent = "";
+      return;
+    }
+    box.style.display = "block";
+    box.textContent = texto;
+    if (tipo === "info") {
+      box.style.background = "rgba(56, 189, 248, 0.12)";
+      box.style.border = "1px solid rgba(56, 189, 248, 0.35)";
+      box.style.color = "#38bdf8";
+    } else if (tipo === "ok") {
+      box.style.background = "rgba(74, 222, 128, 0.12)";
+      box.style.border = "1px solid rgba(74, 222, 128, 0.35)";
+      box.style.color = "#4ade80";
+    } else {
+      box.style.background = "rgba(239, 68, 68, 0.14)";
+      box.style.border = "1px solid rgba(239, 68, 68, 0.4)";
+      box.style.color = "#f87171";
+    }
+  }
+
+  // Garante que a tela de login permaneça visível enquanto o painel estiver trancado
+  function garantirTelaLoginVisivel() {
+    const tLogin = document.getElementById("tela-login");
+    const tPainel = document.getElementById("tela-painel");
+    const tQuest = document.getElementById("tela-questionario");
+    const painelAberto = tPainel && !tPainel.classList.contains("oculto");
+    const questAberto = tQuest && !tQuest.classList.contains("oculto");
+    if (tLogin && !painelAberto && !questAberto) {
+      tLogin.classList.remove("oculto");
+    }
+  }
+  window.addEventListener("DOMContentLoaded", () => {
+    garantirTelaLoginVisivel();
+    setTimeout(garantirTelaLoginVisivel, 80);
+  });
+
+  window.aoSelecionarBackupExterno = function (input) {
+    const file = input.files?.[0];
+    if (!file) return;
+    arquivoBackupExterno = file;
+    const st = document.getElementById("backup-externo-status");
+    if (st) {
+      st.textContent = `Arquivo pronto: ${file.name} — Preencha suas credenciais acima e clique em Entrar.`;
+      st.style.display = "block";
+    }
+  };
+
   // --- Botão Principal "Entrar" ---
   window.entrarSistemaSanguis = async function () {
-    mostrarErroLogin("");
+    const btn = document.getElementById("btn-entrar-sanguis");
+    const loginErroLegado = document.getElementById("login-erro");
+    if (loginErroLegado) loginErroLegado.textContent = "";
+    exibirFeedbackLogin("");
+
     const login = (document.getElementById("login-usuario")?.value || "").trim().toLowerCase();
     const senha = document.getElementById("login-senha")?.value || "";
     const otp = (document.getElementById("login-otp")?.value || "").trim();
 
     if (!login || !senha || !/^\d{6}$/.test(otp)) {
-      mostrarErroLogin("Preencha Login, Senha Mestre e o código de 6 dígitos do Aegis.");
+      exibirFeedbackLogin("Preencha Login, Senha Mestre e o código de 6 dígitos.", "erro");
       return;
     }
 
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Autenticando...";
+    }
+    exibirFeedbackLogin("Verificando credenciais e destravando cofre...", "info");
+
     try {
+      // Caso 1: Importando arquivo .sanguis em um novo dispositivo
       if (arquivoBackupExterno) {
         await restaurarBackupArquivo(arquivoBackupExterno, login, senha, otp);
         sessionStorage.setItem("sanguis_senha_sessao", senha);
-        if (typeof window.verificarSenha === "function") {
-          await window.verificarSenha();
-        } else {
-          location.reload();
-        }
+        exibirFeedbackLogin("Backup restaurado! Abrindo plataforma...", "ok");
+        if (typeof window.verificarOTP === "function") await Promise.resolve(window.verificarOTP());
+        if (typeof window.verificarSenha === "function") await Promise.resolve(window.verificarSenha());
+        document.getElementById("tela-login")?.classList.add("oculto");
+        document.getElementById("tela-painel")?.classList.remove("oculto");
         return;
       }
 
+      // Caso 2: Login normal no dispositivo
       const hashDigitado = await sha256Hex(`${login}::${senha}`);
       const loginSalvo = (localStorage.getItem("sanguis_login_mestre") || LOGIN_FIXO).toLowerCase();
       const hashSalvo = localStorage.getItem("sanguis_hash_mestre") || HASH_SENHA_FIXO;
 
       if (loginSalvo && login !== loginSalvo) {
-        throw new Error("Login inválido.");
+        throw new Error("Login incorreto.");
       }
       if (hashSalvo && hashDigitado !== hashSalvo) {
         throw new Error("Senha Mestre incorreta.");
       }
 
-      const segredo2FA = detectarSegredoAegisLocal();
-      if (!(await validarCodigoAegis(segredo2FA, otp))) {
-        throw new Error("Código 2FA (Aegis) inválido.");
+      // Executa as etapas originais (OTP -> Senha) para descriptografar o cofre local
+      if (typeof window.verificarOTP === "function") {
+        await Promise.resolve(window.verificarOTP());
+        const errOtp = (loginErroLegado?.textContent || "").trim();
+        if (errOtp) throw new Error(errOtp);
+      } else {
+        const segredo2FA = detectarSegredoAegisLocal();
+        if (!(await validarCodigoAegis(segredo2FA, otp))) {
+          throw new Error("Código de verificação inválido.");
+        }
       }
 
-      // Se for o primeiro login após atualizar o PC, vincula seu login/senha ao cofre existente
-      if (!hashSalvo && typeof window.verificarSenha === "function") {
-        await window.verificarSenha();
-        const painelVisivel = !document.getElementById("tela-painel")?.classList.contains("oculto");
-        if (!painelVisivel) return;
+      if (typeof window.verificarSenha === "function") {
+        await Promise.resolve(window.verificarSenha());
+        const errSenha = (loginErroLegado?.textContent || "").trim();
+        if (errSenha) throw new Error(errSenha);
       }
 
+      const painelAberto = !document.getElementById("tela-painel")?.classList.contains("oculto");
+      const questAberto = !document.getElementById("tela-questionario")?.classList.contains("oculto");
+
+      if (!painelAberto && !questAberto) {
+        throw new Error("Não foi possível destravar o cofre local. Verifique sua Senha Mestre ou importe um arquivo .sanguis.");
+      }
+
+      // Grava definitivamente o Login e o Hash da Senha no primeiro acesso bem-sucedido
       localStorage.setItem("sanguis_login_mestre", login);
       localStorage.setItem("sanguis_hash_mestre", hashDigitado);
       sessionStorage.setItem("sanguis_senha_sessao", senha);
-
-      if (typeof window.verificarSenha === "function" && document.getElementById("tela-painel")?.classList.contains("oculto")) {
-        await window.verificarSenha();
-      } else {
-        document.getElementById("tela-login")?.classList.add("oculto");
-        document.getElementById("tela-painel")?.classList.remove("oculto");
-      }
+      exibirFeedbackLogin("");
     } catch (err) {
-      mostrarErroLogin(err.message || "Falha na autenticação.");
+      exibirFeedbackLogin(err.message || "Falha na autenticação.", "erro");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Entrar";
+      }
     }
   };
 
@@ -3816,7 +3901,7 @@ ${trecho.slice(0, 5500)}`;
     if (!file) return;
     const login = prompt("Confirme seu Login:");
     const senha = prompt("Confirme sua Senha Mestre:");
-    const otp = prompt("Digite o código de 6 dígitos do Aegis:");
+    const otp = prompt("Digite o código de verificação (6 dígitos):");
     if (!login || !senha || !otp) return;
 
     try {
