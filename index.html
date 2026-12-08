@@ -1203,6 +1203,72 @@
     }
 
     const STORAGE_KEY = 'sanguis_vault_v3';
+    const CLOUD_VAULT = {
+      binId: "6b18690c75de94618d4ca6ce",
+      accessKey: "COLE_SUA_ACCESS_KEY_AQUI",
+      url: "https://api.jsonbin.io/v3/b"
+    };
+
+    const _setItemOriginal = localStorage.setItem.bind(localStorage);
+
+    async function enviarCofreParaNuvem() {
+      const cofre = localStorage.getItem(STORAGE_KEY);
+      if (!CLOUD_VAULT.accessKey || CLOUD_VAULT.accessKey === "$10$1YHJFFWKVgo2tXAp1qj6X.y9J0rJ8CE7YcYScqrVXolYaSWAwVH.G" || !cofre) return;
+      const agora = Date.now();
+      _setItemOriginal("sanguis_vault_ts", String(agora));
+      try {
+        await fetch(`${CLOUD_VAULT.url}/${CLOUD_VAULT.binId}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Access-Key": CLOUD_VAULT.accessKey
+          },
+          body: JSON.stringify({
+            sanguis_vault_v3: cofre,
+            sanguis_login_mestre: localStorage.getItem("sanguis_login_mestre") || "",
+            sanguis_hash_mestre: localStorage.getItem("sanguis_hash_mestre") || "",
+            updatedAt: agora
+          })
+        });
+      } catch (e) {
+        console.warn("Erro ao enviar cofre:", e);
+      }
+    }
+
+    async function baixarCofreDaNuvem() {
+      if (!CLOUD_VAULT.accessKey || CLOUD_VAULT.accessKey === "COLE_SUA_ACCESS_KEY_AQUI") return;
+      try {
+        const res = await fetch(`${CLOUD_VAULT.url}/${CLOUD_VAULT.binId}/latest`, {
+          headers: { "X-Access-Key": CLOUD_VAULT.accessKey }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const rec = data?.record || {};
+        const remoto = rec.sanguis_vault_v3;
+        const remoteTime = Number(rec.updatedAt || 0);
+        const localTime = Number(localStorage.getItem("sanguis_vault_ts") || 0);
+
+        if (remoto && (!localStorage.getItem(STORAGE_KEY) || remoteTime > localTime)) {
+          _setItemOriginal(STORAGE_KEY, typeof remoto === "string" ? remoto : JSON.stringify(remoto));
+          if (rec.sanguis_login_mestre) _setItemOriginal("sanguis_login_mestre", rec.sanguis_login_mestre);
+          if (rec.sanguis_hash_mestre) _setItemOriginal("sanguis_hash_mestre", rec.sanguis_hash_mestre);
+          _setItemOriginal("sanguis_vault_ts", String(remoteTime));
+        } else if (!remoto && localStorage.getItem(STORAGE_KEY)) {
+          await enviarCofreParaNuvem();
+        }
+      } catch (e) {
+        console.warn("Erro ao baixar cofre:", e);
+      }
+    }
+
+    localStorage.setItem = function (chave, valor) {
+      _setItemOriginal(chave, valor);
+      if (chave === STORAGE_KEY || chave === "sanguis_hash_mestre") {
+        enviarCofreParaNuvem();
+      }
+    };
+
+    baixarCofreDaNuvem();
     const PROFILE_KEY = 'sanguis_reader_profile_v1';
     const RECS_KEY = 'sanguis_recs_cache_v2';
     const COVERS_CACHE_KEY = 'sanguis_gbooks_meta_v1';
