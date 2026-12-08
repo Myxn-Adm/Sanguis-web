@@ -725,6 +725,101 @@
     .msg.user { background: linear-gradient(135deg, #7F1D1D 0%, #581313 100%); border: 1px solid rgba(239, 68, 68, 0.35); align-self: flex-end; max-width: 85%; color: #fff; }
     .msg.bot { background: #0B0C10; border: 1px solid var(--border-subtle); align-self: flex-start; width: 100%; }
     img.gerada { max-width: 100%; border-radius: 10px; border: 1px solid var(--border-crimson); margin-top: 14px; }
+    /* MENU DE CONTEXTO (BOTÃO DIREITO NA PÁGINA) */
+    .ctx-menu {
+      position: fixed;
+      z-index: 200;
+      min-width: 215px;
+      background: #0D0E13;
+      border: 1px solid var(--border-crimson);
+      border-radius: 10px;
+      padding: 6px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.92), 0 0 24px rgba(220, 38, 38, 0.18);
+      backdrop-filter: blur(14px);
+    }
+    .ctx-header {
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--crimson-bright);
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      margin-bottom: 4px;
+    }
+    .ctx-item {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: var(--text-primary);
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      text-align: left;
+    }
+    .ctx-item:hover { background: rgba(220, 38, 38, 0.18); color: #fff; box-shadow: none; }
+    .ctx-item.danger { color: #FCA5A5; }
+    .ctx-item.danger:hover { background: rgba(220, 38, 38, 0.32); color: #fff; }
+    .ctx-colors-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+      padding: 6px;
+      margin-top: 4px;
+      background: #08090C;
+      border: 1px solid var(--border-subtle);
+      border-radius: 7px;
+    }
+    .ctx-color-btn {
+      padding: 6px 8px;
+      font-size: 0.78rem;
+      background: #14161D;
+      border: 1px solid var(--border-subtle);
+      color: #F4F4F6;
+      border-radius: 5px;
+      justify-content: flex-start;
+    }
+    .ctx-color-btn:hover { border-color: var(--crimson-bright); background: #1D1518; box-shadow: none; }
+
+    /* BARRA DE UTILITÁRIOS DO LEITOR & MODO FOCO */
+    .reader-utils-bar {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-subtle);
+    }
+    .bookmark-chip {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 5px;
+      background: rgba(220, 38, 38, 0.14);
+      border: 1px solid var(--border-crimson);
+      color: #FCA5A5;
+      cursor: pointer;
+    }
+    .bookmark-chip:hover { background: var(--crimson); color: #fff; }
+    body.modo-foco header,
+    body.modo-foco .audio-bar { display: none !important; }
+    body.modo-foco main { max-width: 1440px; padding-top: 12px; }
+    .grifo-card-item {
+      background: #090A0D;
+      border: 1px solid var(--border-subtle);
+      border-left: 3px solid var(--crimson);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      font-size: 0.86rem;
+      line-height: 1.5;
+    }
   </style>
 </head>
 <body>
@@ -1002,6 +1097,20 @@
               <span id="hl-info" style="font-size:0.8rem; color:#FCA5A5; margin-left:6px; font-weight:600;"></span>
             </div>
           </div>
+          <div class="reader-utils-bar">
+              <input type="text" id="pdf-busca-interna" placeholder="Buscar palavra no livro..." style="max-width:210px; margin:0; padding:6px 10px; font-size:0.8rem;" onkeydown="if(event.key==='Enter')buscarNoLivroAtual()">
+              <button type="button" class="hl-btn" onclick="buscarNoLivroAtual()">Localizar</button>
+              <button type="button" class="hl-btn" onclick="alterarFonteLeitor(-0.06)" title="Diminuir fonte">A-</button>
+              <button type="button" class="hl-btn" onclick="alterarFonteLeitor(0.06)" title="Aumentar fonte">A+</button>
+              <button type="button" class="hl-btn" id="btn-bookmark-pag" onclick="alternarFavoritoPagina()">Favoritar Pág.</button>
+              <button type="button" class="hl-btn" onclick="abrirCadernoGrifos()">Caderno de Grifos</button>
+              <button type="button" class="hl-btn" onclick="gerarFlashcardsPagina()">Flashcards Anki</button>
+              <button type="button" class="hl-btn" onclick="explicarTrechoSelecionado()">Explicar Seleção</button>
+              <button type="button" class="hl-btn" id="btn-pomodoro" onclick="alternarPomodoro()">Pomodoro 25:00</button>
+              <button type="button" class="hl-btn" onclick="abrirMetricasLeitura()">Métricas & Backup</button>
+              <button type="button" class="hl-btn" id="btn-modo-foco" onclick="alternarModoFoco()">Modo Foco</button>
+            </div>
+            <div id="lista-bookmarks" class="row" style="margin-top:8px;"></div>
         </div>
 
         <div class="grid-2">
@@ -1054,6 +1163,38 @@
         </div>
       </section>
     </main>
+  </div>
+  <!-- MENU DE CONTEXTO DO BOTÃO DIREITO NA PÁGINA -->
+  <div id="ctx-menu-pagina" class="ctx-menu oculto" onclick="event.stopPropagation()">
+    <div class="ctx-header" id="ctx-menu-titulo">Página 1</div>
+    <button type="button" class="ctx-item" onclick="toggleSubmenuCoresCtx()">
+      <span>Marcar</span>
+      <span>▸</span>
+    </button>
+    <div id="ctx-sub-cores" class="ctx-colors-grid oculto">
+      <button type="button" class="ctx-color-btn" onclick="selecionarCorContexto('yellow')"><span class="swatch" style="background:#FACC15;"></span> Âmbar</button>
+      <button type="button" class="ctx-color-btn" onclick="selecionarCorContexto('green')"><span class="swatch" style="background:#4ADE80;"></span> Esmeralda</button>
+      <button type="button" class="ctx-color-btn" onclick="selecionarCorContexto('blue')"><span class="swatch" style="background:#60A5FA;"></span> Safira</button>
+      <button type="button" class="ctx-color-btn" onclick="selecionarCorContexto('pink')"><span class="swatch" style="background:#FB7185;"></span> Carmesim</button>
+    </div>
+    <button type="button" class="ctx-item" id="ctx-btn-desativar-caneta" onclick="desativarCanetaContexto()">
+      <span>Desativar Caneta</span>
+    </button>
+    <button type="button" class="ctx-item danger" onclick="excluirMarcadorContexto()">
+      <span>Excluir Marcador</span>
+    </button>
+    <div style="border-top:1px solid var(--border-subtle); margin:4px 0;"></div>
+    <button type="button" class="ctx-item" onclick="favoritarPaginaContexto()">
+      <span>Favoritar Página</span>
+    </button>
+    <button type="button" class="ctx-item" onclick="ouvirPaginaContexto()">
+      <span>Ouvir Esta Página</span>
+    </button>
+  </div>
+
+  <!-- MODAL DE FERRAMENTAS (CADERNO DE GRIFOS, ANKI, MÉTRICAS) -->
+  <div id="modal-utilitarios" class="modal-backdrop oculto" onclick="if(event.target===this)fecharModalUtilitarios()">
+    <div class="modal-panel" id="modal-utilitarios-body"></div>
   </div>
 
   <!-- MODAL DE COMPARAÇÃO DE PLATAFORMAS E PREÇOS -->
@@ -1289,11 +1430,71 @@
     }
 
     // --- ENRIQUECIMENTO DE CAPAS & PREÇOS REAIS VIA GOOGLE BOOKS API ---
+    // --- ENRIQUECIMENTO DE CAPAS REAIS (GOOGLE BOOKS + OPEN LIBRARY) & PREÇOS ---
     async function buscarMetadadosGoogleBooks(titulo, autor = '') {
       const chave = titulo.toLowerCase();
-      if (META_LIVROS_CACHE[chave] && META_LIVROS_CACHE[chave].ts > Date.now() - 7 * 86400000) {
-        return META_LIVROS_CACHE[chave];
+      const cached = META_LIVROS_CACHE[chave];
+      if (cached && cached.capa && cached.ts > Date.now() - 14 * 86400000) {
+        return cached;
       }
+
+      const tituloBase = titulo.split(':')[0].trim();
+      let capa = '';
+      let precoLive = '';
+      let buyLink = '';
+      let sinopse = '';
+      let paginas = 0;
+
+      try {
+        const q = encodeURIComponent(`${tituloBase} ${autor}`.trim());
+        const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=5&country=BR`);
+        const d = await r.json();
+        const items = d.items || [];
+
+        for (const it of items) {
+          const v = it.volumeInfo || {};
+          const s = it.saleInfo || {};
+          const img = v.imageLinks?.thumbnail || v.imageLinks?.smallThumbnail || '';
+          if (!capa && img) {
+            capa = img.replace(/^http:\/\//i, 'https://').replace('&edge=curl', '').replace('zoom=5', 'zoom=1');
+          }
+          if (!precoLive && (s.retailPrice?.amount || s.listPrice?.amount)) {
+            const val = s.retailPrice?.amount || s.listPrice?.amount;
+            precoLive = `R$ ${Number(val).toFixed(2).replace('.', ',')}`;
+            buyLink = s.buyLink || v.infoLink || '';
+          }
+          if (!sinopse && v.description) sinopse = v.description;
+          if (!paginas && v.pageCount) paginas = v.pageCount;
+          if (!buyLink && v.infoLink) buyLink = v.infoLink;
+          if (capa && precoLive) break;
+        }
+      } catch {}
+
+      // Fallback para capa fotográfica real na Open Library caso o Google Books não tenha miniatura
+      if (!capa) {
+        try {
+          const olUrl = `https://openlibrary.org/search.json?title=${encodeURIComponent(tituloBase)}&author=${encodeURIComponent(autor)}&limit=3`;
+          const rOl = await fetch(olUrl);
+          const dOl = await rOl.json();
+          const docComCapa = (dOl.docs || []).find(doc => doc.cover_i);
+          if (docComCapa && docComCapa.cover_i) {
+            capa = `https://covers.openlibrary.org/b/id/${docComCapa.cover_i}-M.jpg`;
+          }
+        } catch {}
+      }
+
+      const meta = {
+        capa,
+        precoLive: precoLive || (cached?.precoLive || ''),
+        buyLink: buyLink || (cached?.buyLink || ''),
+        sinopse: sinopse || (cached?.sinopse || ''),
+        paginas: paginas || (cached?.paginas || 0),
+        ts: Date.now()
+      };
+      META_LIVROS_CACHE[chave] = meta;
+      localStorage.setItem(COVERS_CACHE_KEY, JSON.stringify(META_LIVROS_CACHE));
+      return meta;
+    }
       try {
         const q = encodeURIComponent(`intitle:${titulo} ${autor}`.trim());
         const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=1&country=BR`);
@@ -2412,11 +2613,402 @@ Responda SOMENTE com um array JSON válido neste formato:
       renderizarTextoPagina(pagAlvo);
     }
 
-    function limparGrifosPaginaAtual() {
-      delete BOOK_HIGHLIGHTS.manual[paginaAtual];
-      delete BOOK_HIGHLIGHTS.auto[paginaAtual];
+    function limparGrifosPaginaAtual(pagAlvo = paginaAtual) {
+      delete BOOK_HIGHLIGHTS.manual[pagAlvo];
+      delete BOOK_HIGHLIGHTS.auto[pagAlvo];
       salvarGrifosLivro();
-      renderizarTextoPagina(paginaAtual);
+      renderizarTextoPagina(pagAlvo);
+    }
+
+    // --- MENU DE CONTEXTO (BOTÃO DIREITO NA PÁGINA) ---
+    let PAGINA_CONTEXTO_ALVO = 1;
+    let MARK_CLICADO_TEXTO = '';
+
+    document.addEventListener('click', () => fecharMenuContextoPagina());
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        fecharMenuContextoPagina();
+        fecharModalPlataformas();
+        fecharModalUtilitarios();
+        if (CANETA_ATIVA) ativarCanetaCor(null);
+      }
+      if (document.getElementById('aba-pdf') && !document.getElementById('aba-pdf').classList.contains('oculto')) {
+        const tag = document.activeElement?.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+          if (e.key === 'ArrowRight') mudarPagina(1);
+          if (e.key === 'ArrowLeft') mudarPagina(-1);
+        }
+      }
+    });
+
+    function abrirMenuContextoPagina(e, numPagina) {
+      e.preventDefault();
+      e.stopPropagation();
+      PAGINA_CONTEXTO_ALVO = numPagina;
+
+      const markEl = e.target.closest ? e.target.closest('mark') : null;
+      MARK_CLICADO_TEXTO = markEl ? markEl.textContent.trim() : '';
+
+      document.getElementById('ctx-menu-titulo').textContent = `Página ${numPagina}`;
+      document.getElementById('ctx-sub-cores').classList.add('oculto');
+
+      const btnDesativar = document.getElementById('ctx-btn-desativar-caneta');
+      if (btnDesativar) btnDesativar.classList.toggle('oculto', !CANETA_ATIVA);
+
+      const menu = document.getElementById('ctx-menu-pagina');
+      menu.classList.remove('oculto');
+
+      const maxX = window.innerWidth - 230;
+      const maxY = window.innerHeight - 250;
+      menu.style.left = Math.max(8, Math.min(e.clientX, maxX)) + 'px';
+      menu.style.top = Math.max(8, Math.min(e.clientY, maxY)) + 'px';
+    }
+
+    function fecharMenuContextoPagina() {
+      const menu = document.getElementById('ctx-menu-pagina');
+      if (menu) menu.classList.add('oculto');
+    }
+
+    function toggleSubmenuCoresCtx() {
+      document.getElementById('ctx-sub-cores').classList.toggle('oculto');
+    }
+
+    function ativarCanetaCor(cor) {
+      CANETA_ATIVA = cor;
+      ['yellow', 'green', 'blue', 'pink'].forEach(c => {
+        const b = document.getElementById('caneta-' + c);
+        if (b) b.classList.toggle('caneta-ativa', CANETA_ATIVA === c);
+      });
+      const info = document.getElementById('hl-info');
+      if (info) {
+        info.textContent = cor
+          ? `Caneta ativa: selecione qualquer trecho com o botão esquerdo para marcar (ESC para sair)`
+          : '';
+      }
+    }
+
+    function selecionarCorContexto(cor) {
+      const sel = window.getSelection();
+      const textoSel = sel ? sel.toString().trim() : '';
+      fecharMenuContextoPagina();
+
+      if (textoSel.length >= 2) {
+        aplicarGrifoManualNaSelecao(sel, cor);
+        ativarCanetaCor(null);
+      } else {
+        ativarCanetaCor(cor);
+      }
+    }
+
+    function desativarCanetaContexto() {
+      ativarCanetaCor(null);
+      fecharMenuContextoPagina();
+    }
+
+    function excluirMarcadorContexto() {
+      const pag = PAGINA_CONTEXTO_ALVO || paginaAtual;
+      fecharMenuContextoPagina();
+
+      if (MARK_CLICADO_TEXTO) {
+        const alvoLower = MARK_CLICADO_TEXTO.toLowerCase();
+        if (BOOK_HIGHLIGHTS.manual[pag]) {
+          BOOK_HIGHLIGHTS.manual[pag] = BOOK_HIGHLIGHTS.manual[pag].filter(m => m.text.toLowerCase() !== alvoLower);
+        }
+        if (BOOK_HIGHLIGHTS.auto[pag]) {
+          BOOK_HIGHLIGHTS.auto[pag] = BOOK_HIGHLIGHTS.auto[pag].filter(a => a.toLowerCase() !== alvoLower);
+        }
+        salvarGrifosLivro();
+        renderizarTextoPagina(pag);
+      } else {
+        limparGrifosPaginaAtual(pag);
+      }
+    }
+
+    function favoritarPaginaContexto() {
+      const pag = PAGINA_CONTEXTO_ALVO || paginaAtual;
+      fecharMenuContextoPagina();
+      alternarFavoritoPagina(pag);
+    }
+
+    function ouvirPaginaContexto() {
+      const pag = PAGINA_CONTEXTO_ALVO || paginaAtual;
+      fecharMenuContextoPagina();
+      MODO_LEITURA_LIVRO = true;
+      irParaPagina(pag, true);
+    }
+
+    // --- 10 FERRAMENTAS EXECUTIVAS DO LEITOR ---
+    let TAMANHO_FONTE_LEITOR = 0.95;
+    let POMODORO_TIMER = null;
+    let POMODORO_SEGUNDOS = 25 * 60;
+
+    function fecharModalUtilitarios() {
+      document.getElementById('modal-utilitarios').classList.add('oculto');
+    }
+
+    function abrirModalUtilitarios(html) {
+      document.getElementById('modal-utilitarios-body').innerHTML = html;
+      document.getElementById('modal-utilitarios').classList.remove('oculto');
+    }
+
+    // 1. Ajuste Tipográfico
+    function alterarFonteLeitor(delta) {
+      TAMANHO_FONTE_LEITOR = Math.max(0.78, Math.min(1.45, +(TAMANHO_FONTE_LEITOR + delta).toFixed(2)));
+      document.querySelectorAll('.page-body').forEach(el => {
+        el.style.fontSize = TAMANHO_FONTE_LEITOR + 'rem';
+      });
+    }
+
+    // 2. Busca Interna no Livro
+    async function buscarNoLivroAtual() {
+      if (!pdfDoc) return;
+      const termo = document.getElementById('pdf-busca-interna').value.trim().toLowerCase();
+      if (!termo) return;
+
+      const encontradas = [];
+      for (let i = 1; i <= totalPaginas; i++) {
+        const txt = (PAGINAS_CACHE[i] || '').toLowerCase();
+        if (txt.includes(termo)) encontradas.push(i);
+      }
+
+      if (encontradas.length === 0) {
+        alert(`Nenhuma ocorrência de "${termo}" nas páginas já indexadas.`);
+        return;
+      }
+
+      const proxima = encontradas.find(p => p > paginaAtual) || encontradas[0];
+      await irParaPagina(proxima, true);
+      document.getElementById('hl-info').textContent = `"${termo}" encontrado em ${encontradas.length} pág(s): ${encontradas.slice(0, 8).join(', ')}`;
+    }
+
+    // 3. Favoritos / Marcadores de Página
+    function chaveBookmarksLivro() {
+      return 'sanguis_bm_' + btoa(unescape(encodeURIComponent(nomeLivroAtual || 'default'))).slice(0, 40);
+    }
+
+    function obterBookmarksLivro() {
+      try { return JSON.parse(localStorage.getItem(chaveBookmarksLivro()) || '[]'); } catch { return []; }
+    }
+
+    function alternarFavoritoPagina(pag = paginaAtual) {
+      if (!nomeLivroAtual) return;
+      let lista = obterBookmarksLivro();
+      if (lista.includes(pag)) {
+        lista = lista.filter(p => p !== pag);
+      } else {
+        lista.push(pag);
+        lista.sort((a, b) => a - b);
+      }
+      localStorage.setItem(chaveBookmarksLivro(), JSON.stringify(lista));
+      renderizarListaBookmarks();
+    }
+
+    function renderizarListaBookmarks() {
+      const box = document.getElementById('lista-bookmarks');
+      if (!box) return;
+      const lista = obterBookmarksLivro();
+      if (!lista.length) {
+        box.innerHTML = '';
+        return;
+      }
+      box.innerHTML = `<span style="font-size:0.75rem; color:var(--text-secondary); font-weight:700;">Páginas Favoritas:</span>` +
+        lista.map(p => `<button type="button" class="bookmark-chip" onclick="irParaPagina(${p}, true)">Pág. ${p}</button>`).join('');
+    }
+
+    // 4. Caderno de Grifos Exportável (.md / .txt)
+    function abrirCadernoGrifos() {
+      if (!nomeLivroAtual) return alert('Abra um livro primeiro.');
+      const paginas = new Set([
+        ...Object.keys(BOOK_HIGHLIGHTS.manual || {}),
+        ...Object.keys(BOOK_HIGHLIGHTS.auto || {})
+      ]);
+      const ordenadas = Array.from(paginas).map(Number).sort((a, b) => a - b);
+
+      let itensHtml = '';
+      let textoExport = `# FICHAMENTO & GRIFOS — ${nomeLivroAtual}\n\n`;
+
+      for (const p of ordenadas) {
+        const mans = BOOK_HIGHLIGHTS.manual[p] || [];
+        const autos = BOOK_HIGHLIGHTS.auto[p] || [];
+        if (!mans.length && !autos.length) continue;
+
+        textoExport += `## Página ${p}\n`;
+        for (const m of mans) {
+          itensHtml += `<div class="grifo-card-item"><strong style="color:var(--crimson-bright);">Página ${p} (Marcador):</strong> ${escapeHtml(m.text)}</div>`;
+          textoExport += `- [Marcador] ${m.text}\n`;
+        }
+        for (const a of autos) {
+          itensHtml += `<div class="grifo-card-item"><strong style="color:#4ADE80;">Página ${p} (Ponto-Chave IA):</strong> ${escapeHtml(a)}</div>`;
+          textoExport += `- [Ponto-Chave] ${a}\n`;
+        }
+        textoExport += `\n`;
+      }
+
+      if (!itensHtml) {
+        itensHtml = '<p style="color:var(--text-secondary);">Nenhum trecho marcado neste livro ainda. Clique com o botão direito em qualquer página e escolha Marcar.</p>';
+      }
+
+      window._ULTIMO_FICHAMENTO_MD = textoExport;
+      abrirModalUtilitarios(`
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+          <h3 style="margin:0; font-family:'Cinzel',serif;">Caderno de Grifos — ${escapeHtml(nomeLivroAtual)}</h3>
+          <button class="btn-sec" onclick="fecharModalUtilitarios()">Fechar</button>
+        </div>
+        <div style="max-height:55vh; overflow-y:auto; margin-bottom:14px;">${itensHtml}</div>
+        <div class="row">
+          <button onclick="baixarFichamentoMD()">Baixar Fichamento (.md)</button>
+          <button class="btn-sec" onclick="navigator.clipboard.writeText(window._ULTIMO_FICHAMENTO_MD || ''); alert('Fichamento copiado!');">Copiar Tudo</button>
+        </div>
+      `);
+    }
+
+    function baixarFichamentoMD() {
+      const blob = new Blob([window._ULTIMO_FICHAMENTO_MD || ''], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Fichamento_${(nomeLivroAtual || 'Sanguis').replace(/\.pdf$/i, '')}.md`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+    }
+
+    // 5. Gerador de Flashcards Anki
+    async function gerarFlashcardsPagina() {
+      if (!textoAtualPDF || textoAtualPDF.length < 30) return alert('Abra uma página com texto primeiro.');
+      abrirModalUtilitarios(`
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h3 style="margin:0; font-family:'Cinzel',serif;">Flashcards Anki — Página ${paginaAtual}</h3>
+          <button class="btn-sec" onclick="fecharModalUtilitarios()">Fechar</button>
+        </div>
+        <p style="color:var(--crimson-bright);">Extraindo conceitos-chave para revisão espaçada...</p>
+      `);
+
+      const prompt = `Crie 5 flashcards de alta retenção no formato "Pergunta ; Resposta" (separados por ponto e vírgula, 1 por linha, sem numeração) baseados exclusivamente no conteúdo da página abaixo:\n\n${textoAtualPDF.slice(0, 5000)}`;
+      const resp = await chamarGemini(prompt);
+      window._ULTIMO_ANKI_TXT = resp;
+
+      abrirModalUtilitarios(`
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h3 style="margin:0; font-family:'Cinzel',serif;">Flashcards Anki — Página ${paginaAtual}</h3>
+          <button class="btn-sec" onclick="fecharModalUtilitarios()">Fechar</button>
+        </div>
+        <p style="font-size:0.82rem; color:var(--text-secondary);">Formato pronto para importar no Anki (separador ponto e vírgula):</p>
+        <textarea rows="8" readonly style="font-size:0.86rem;">${escapeHtml(resp)}</textarea>
+        <div class="row">
+          <button onclick="navigator.clipboard.writeText(window._ULTIMO_ANKI_TXT || ''); alert('Flashcards copiados!');">Copiar para Anki</button>
+        </div>
+      `);
+    }
+
+    // 6. Explicação Contextual ao Selecionar Termo
+    async function explicarTrechoSelecionado() {
+      const sel = window.getSelection()?.toString().trim();
+      if (!sel || sel.length < 2) return alert('Selecione uma palavra ou frase no texto do livro primeiro.');
+
+      abrirModalUtilitarios(`
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h3 style="margin:0; font-family:'Cinzel',serif;">Análise Contextual</h3>
+          <button class="btn-sec" onclick="fecharModalUtilitarios()">Fechar</button>
+        </div>
+        <div class="grifo-card-item"><strong>Trecho:</strong> "${escapeHtml(sel)}"</div>
+        <p style="color:var(--crimson-bright);">Consultando analista...</p>
+      `);
+
+      const resp = await chamarGemini(`Explique de forma direta, técnica e prática (máximo 4 linhas) o significado e a aplicação do seguinte conceito extraído de um livro:\n"${sel}"`);
+      abrirModalUtilitarios(`
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h3 style="margin:0; font-family:'Cinzel',serif;">Análise Contextual</h3>
+          <button class="btn-sec" onclick="fecharModalUtilitarios()">Fechar</button>
+        </div>
+        <div class="grifo-card-item"><strong>Trecho:</strong> "${escapeHtml(sel)}"</div>
+        <p style="line-height:1.6; color:#F4F4F6;">${escapeHtml(resp)}</p>
+      `);
+    }
+
+    // 7. Cronômetro Pomodoro Integrado
+    function alternarPomodoro() {
+      const btn = document.getElementById('btn-pomodoro');
+      if (POMODORO_TIMER) {
+        clearInterval(POMODORO_TIMER);
+        POMODORO_TIMER = null;
+        btn.classList.remove('caneta-ativa');
+        return;
+      }
+      btn.classList.add('caneta-ativa');
+      POMODORO_TIMER = setInterval(() => {
+        POMODORO_SEGUNDOS--;
+        const m = String(Math.floor(POMODORO_SEGUNDOS / 60)).padStart(2, '0');
+        const s = String(POMODORO_SEGUNDOS % 60).padStart(2, '0');
+        btn.textContent = `Pomodoro ${m}:${s}`;
+        if (POMODORO_SEGUNDOS <= 0) {
+          clearInterval(POMODORO_TIMER);
+          POMODORO_TIMER = null;
+          POMODORO_SEGUNDOS = 25 * 60;
+          btn.textContent = 'Pomodoro 25:00';
+          btn.classList.remove('caneta-ativa');
+          alert('Ciclo Pomodoro de 25 minutos concluído.');
+        }
+      }, 1000);
+    }
+
+    // 8. Modo Foco
+    function alternarModoFoco() {
+      document.body.classList.toggle('modo-foco');
+      const ativo = document.body.classList.contains('modo-foco');
+      const btn = document.getElementById('btn-modo-foco');
+      if (btn) btn.textContent = ativo ? 'Sair do Foco' : 'Modo Foco';
+    }
+
+    // 9 & 10. Dashboard de Métricas & Backup Completo de Grifos
+    async function abrirMetricasLeitura() {
+      const livros = await listarLivrosDB();
+      const concluidos = livros.filter(b => b.finished).length;
+      const pagsLidas = livros.reduce((acc, b) => acc + (b.finished ? b.totalPages : (b.currentPage || 0)), 0);
+
+      let totalGrifos = 0;
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('sanguis_hl_')) {
+          try {
+            const obj = JSON.parse(localStorage.getItem(k));
+            Object.values(obj.manual || {}).forEach(arr => totalGrifos += arr.length);
+            Object.values(obj.auto || {}).forEach(arr => totalGrifos += arr.length);
+          } catch {}
+        }
+      }
+
+      abrirModalUtilitarios(`
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+          <h3 style="margin:0; font-family:'Cinzel',serif;">Telemetria de Leitura & Grifos</h3>
+          <button class="btn-sec" onclick="fecharModalUtilitarios()">Fechar</button>
+        </div>
+        <div class="plat-grid" style="margin-bottom:16px;">
+          <div class="plat-card"><div style="font-size:0.76rem; color:var(--text-secondary);">OBRAS NO ACERVO</div><strong style="font-size:1.4rem; color:#fff;">${livros.length}</strong></div>
+          <div class="plat-card"><div style="font-size:0.76rem; color:var(--text-secondary);">OBRAS CONCLUÍDAS</div><strong style="font-size:1.4rem; color:#4ADE80;">${concluidos}</strong></div>
+          <div class="plat-card"><div style="font-size:0.76rem; color:var(--text-secondary);">PÁGINAS AVANÇADAS</div><strong style="font-size:1.4rem; color:var(--crimson-bright);">${pagsLidas}</strong></div>
+          <div class="plat-card"><div style="font-size:0.76rem; color:var(--text-secondary);">GRIFOS SALVOS</div><strong style="font-size:1.4rem; color:#FACC15;">${totalGrifos}</strong></div>
+        </div>
+        <div class="row">
+          <button onclick="exportarTodosGrifosJSON()">Exportar Todos os Grifos (.json)</button>
+        </div>
+      `);
+    }
+
+    function exportarTodosGrifosJSON() {
+      const pacote = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith('sanguis_hl_') || k.startsWith('sanguis_bm_'))) {
+          pacote[k] = localStorage.getItem(k);
+        }
+      }
+      const blob = new Blob([JSON.stringify(pacote, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Sanguis_Grifos_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
     }
 
     async function grifarPontosFundamentais(numPagina, textoRealmenteLido) {
@@ -2767,6 +3359,7 @@ ${trecho.slice(0, 5500)}`;
           const bloco = document.createElement('div');
           bloco.id = 'page-block-' + i;
           bloco.className = 'page-block';
+          bloco.oncontextmenu = (e) => abrirMenuContextoPagina(e, i);
 
           const tag = document.createElement('div');
           tag.className = 'page-tag';
