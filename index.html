@@ -12,6 +12,9 @@
     .center-screen { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 16px; }
     .card { background: #10141d; border: 1px solid #1e2636; border-radius: 14px; padding: 26px; width: 100%; max-width: 380px; text-align: center; box-shadow: 0 20px 40px rgba(0,0,0,0.6); }
     .qr-box { background: #fff; padding: 10px; border-radius: 10px; display: inline-block; margin: 12px 0 18px; }
+    .pass-wrap { position: relative; margin-bottom: 12px; }
+    .pass-wrap input { margin-bottom: 0; padding-right: 44px; }
+    .eye-btn { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: #94a3b8; padding: 6px; font-size: 1.05rem; cursor: pointer; }
     input, textarea, select { width: 100%; padding: 12px; margin-bottom: 12px; border-radius: 8px; border: 1px solid #2a3548; background: #080a0f; color: #fff; font-size: 0.98rem; }
     input.otp { font-size: 1.3rem; text-align: center; letter-spacing: 5px; }
     input:focus, textarea:focus { outline: none; border-color: #38bdf8; }
@@ -40,12 +43,15 @@
 </head>
 <body>
 
-  <!-- TELA 1: CONFIGURAÇÃO INICIAL (APARECE SÓ NA 1ª VEZ) -->
+  <!-- TELA 1: CONFIGURAÇÃO INICIAL -->
   <div id="tela-setup" class="center-screen oculto">
     <div class="card">
       <h3 style="margin:0 0 14px; color:#38bdf8;">⚙️ Inicialização do Cofre</h3>
       <div id="setup-erro" class="erro oculto"></div>
-      <input type="password" id="setup-senha" placeholder="Crie sua Senha Mestre">
+      <div class="pass-wrap">
+        <input type="password" id="setup-senha" placeholder="Crie sua Senha Mestre">
+        <button type="button" class="eye-btn" onclick="alternarOlho('setup-senha')">👁️</button>
+      </div>
       <input type="password" id="setup-api" placeholder="Cole sua GEMINI_API_KEY">
       <button class="btn-full" onclick="criarCofre()">Gerar Cofre & QR Code</button>
       <hr style="border:0; border-top:1px solid #1e2636; margin:16px 0;">
@@ -70,8 +76,15 @@
       </div>
 
       <div id="etapa-senha" class="oculto">
-        <input type="password" id="login-senha" placeholder="••••••••">
+        <div class="pass-wrap">
+          <input type="password" id="login-senha" placeholder="••••••••">
+          <button type="button" class="eye-btn" onclick="alternarOlho('login-senha')">👁️</button>
+        </div>
         <button class="btn-full" onclick="verificarSenha()">Entrar</button>
+      </div>
+
+      <div style="margin-top:14px;">
+        <button type="button" onclick="resetarCofre()" style="background:transparent; color:#475569; font-size:0.78rem; padding:4px 8px;">↺ Redefinir cofre</button>
       </div>
     </div>
   </div>
@@ -93,7 +106,6 @@
     </header>
 
     <main>
-      <!-- ABA CHAT -->
       <section id="aba-chat">
         <div class="box">
           <div class="row" style="margin-bottom:10px;">
@@ -119,7 +131,6 @@
         </div>
       </section>
 
-      <!-- ABA PDF -->
       <section id="aba-pdf" class="oculto">
         <div class="box">
           <div class="row">
@@ -148,7 +159,6 @@
         </div>
       </section>
 
-      <!-- ABA IMAGEM -->
       <section id="aba-img" class="oculto">
         <div class="box">
           <textarea id="img-prompt" rows="3" placeholder="Descreva a imagem que deseja criar..."></textarea>
@@ -169,7 +179,8 @@
 
   <script>
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-    const STORAGE_KEY = 'sanguis_vault_v1';
+    const STORAGE_KEY = 'sanguis_vault_v2';
+    let OTP_VALIDADO = false;
     let SESSAO_API_KEY = '';
     let SESSAO_TOTP_SECRET = '';
     let pdfDoc = null, paginaAtual = 1, totalPaginas = 1, textoAtualPDF = '', resumoAtualPDF = '';
@@ -180,7 +191,11 @@
       overdrive: 'Você está em modo Overdrive: raciocínio analítico profundo, estratégico, frio, visionário e de altíssima precisão técnica. Responda em português do Brasil.'
     };
 
-    // --- CRIPTOGRAFIA AES-256-GCM ---
+    function alternarOlho(id) {
+      const el = document.getElementById(id);
+      el.type = el.type === 'password' ? 'text' : 'password';
+    }
+
     async function derivarChave(senha, salt) {
       const enc = new TextEncoder();
       const baseKey = await crypto.subtle.importKey('raw', enc.encode(senha), 'PBKDF2', false, ['deriveKey']);
@@ -199,15 +214,14 @@
       const key = await derivarChave(senha, salt);
       const encoded = new TextEncoder().encode(JSON.stringify(dadosObj));
       const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoded);
-      return JSON.stringify({
+      return {
         s: btoa(String.fromCharCode(...salt)),
         i: btoa(String.fromCharCode(...iv)),
         c: btoa(String.fromCharCode(...new Uint8Array(cipher)))
-      });
+      };
     }
 
-    async function descriptografarDados(vaultStr, senha) {
-      const v = JSON.parse(vaultStr);
+    async function descriptografarDados(v, senha) {
       const salt = Uint8Array.from(atob(v.s), c => c.charCodeAt(0));
       const iv = Uint8Array.from(atob(v.i), c => c.charCodeAt(0));
       const cipher = Uint8Array.from(atob(v.c), c => c.charCodeAt(0));
@@ -216,7 +230,6 @@
       return JSON.parse(new TextDecoder().decode(plain));
     }
 
-    // --- TOTP COMPATÍVEL COM AEGIS ---
     function gerarSegredoBase32() {
       const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
       const bytes = crypto.getRandomValues(new Uint8Array(20));
@@ -252,16 +265,15 @@
 
     async function validarCodigoAegis(secret, codigoDigitado) {
       const limpo = codigoDigitado.replace(/\s+/g, '');
-      for (let w of [-1, 0, 1]) {
+      for (let w of [-2, -1, 0, 1, 2]) {
         if ((await gerarTOTP(secret, w)) === limpo) return true;
       }
       return false;
     }
 
-    // --- FLUXO DE INICIALIZAÇÃO E LOGIN ---
     window.onload = () => {
-      const vault = localStorage.getItem(STORAGE_KEY);
-      if (!vault) {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
         document.getElementById('tela-setup').classList.remove('oculto');
       } else {
         document.getElementById('tela-login').classList.remove('oculto');
@@ -279,8 +291,8 @@
         return;
       }
       const totpSecret = gerarSegredoBase32();
-      const vaultStr = await criptografarDados({ api, totpSecret }, senha);
-      localStorage.setItem(STORAGE_KEY, vaultStr);
+      const vaultObj = await criptografarDados({ api }, senha);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ vault: vaultObj, totp: totpSecret }));
 
       document.getElementById('tela-setup').classList.add('oculto');
       document.getElementById('tela-login').classList.remove('oculto');
@@ -295,7 +307,7 @@
       const token = document.getElementById('import-token').value.trim();
       try {
         const obj = JSON.parse(atob(token));
-        if (!obj.s || !obj.i || !obj.c) throw new Error();
+        if (!obj.vault || !obj.totp) throw new Error();
         localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
         location.reload();
       } catch {
@@ -305,50 +317,65 @@
       }
     }
 
+    function resetarCofre() {
+      if (confirm('Deseja apagar o cofre atual deste navegador e criar um novo?')) {
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem('sanguis_vault_v1');
+        location.reload();
+      }
+    }
+
     function concluirPareamento() {
       document.getElementById('etapa-qr').classList.add('oculto');
       document.getElementById('etapa-otp').classList.remove('oculto');
       document.getElementById('login-otp').focus();
     }
 
-    function verificarOTP() {
+    async function verificarOTP() {
       const otp = document.getElementById('login-otp').value.trim();
+      const err = document.getElementById('login-erro');
+      err.classList.add('oculto');
       if (otp.length !== 6) return;
+
+      const obj = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      const ok = await validarCodigoAegis(obj.totp, otp);
+      if (!ok) {
+        err.textContent = 'Código do Aegis inválido ou expirado.';
+        err.classList.remove('oculto');
+        document.getElementById('login-otp').value = '';
+        return;
+      }
+
+      OTP_VALIDADO = true;
       document.getElementById('etapa-otp').classList.add('oculto');
       document.getElementById('etapa-senha').classList.remove('oculto');
       document.getElementById('login-senha').focus();
     }
 
     async function verificarSenha() {
-      const otp = document.getElementById('login-otp').value.trim();
+      if (!OTP_VALIDADO) return;
       const senha = document.getElementById('login-senha').value.trim();
       const err = document.getElementById('login-erro');
       err.classList.add('oculto');
 
       try {
-        const vaultStr = localStorage.getItem(STORAGE_KEY);
-        const dados = await descriptografarDados(vaultStr, senha);
-        const ok = await validarCodigoAegis(dados.totpSecret, otp);
-        if (!ok) throw new Error('OTP');
-
+        const obj = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        const dados = await descriptografarDados(obj.vault, senha);
         SESSAO_API_KEY = dados.api;
-        SESSAO_TOTP_SECRET = dados.totpSecret;
-        document.getElementById('login-otp').value = '';
+        SESSAO_TOTP_SECRET = obj.totp;
         document.getElementById('login-senha').value = '';
         document.getElementById('tela-login').classList.add('oculto');
         document.getElementById('tela-painel').classList.remove('oculto');
       } catch {
-        err.textContent = 'Acesso negado.';
+        err.textContent = 'Senha incorreta.';
         err.classList.remove('oculto');
-        document.getElementById('login-otp').value = '';
         document.getElementById('login-senha').value = '';
-        document.getElementById('etapa-senha').classList.add('oculto');
-        document.getElementById('etapa-otp').classList.remove('oculto');
-        document.getElementById('login-otp').focus();
+        document.getElementById('login-senha').focus();
       }
     }
 
     function trancarPainel() {
+      OTP_VALIDADO = false;
       SESSAO_API_KEY = '';
       SESSAO_TOTP_SECRET = '';
       pararAudio();
@@ -364,10 +391,9 @@
     function copiarBackup() {
       const token = btoa(localStorage.getItem(STORAGE_KEY));
       navigator.clipboard.writeText(token);
-      alert('Chave de backup criptografada copiada! Guarde-a para restaurar o acesso em outro celular ou navegador.');
+      alert('Chave de backup copiada! Guarde-a para abrir o painel em outro aparelho ou navegador.');
     }
 
-    // --- NAVEGAÇÃO E IA ---
     function abrirAba(nome, btn) {
       ['chat', 'pdf', 'img'].forEach(a => document.getElementById('aba-' + a).classList.add('oculto'));
       document.querySelectorAll('nav button').forEach(b => b.classList.remove('ativo'));
@@ -415,7 +441,6 @@
       log.scrollTop = log.scrollHeight;
     }
 
-    // --- VOZ NATIVA DO NAVEGADOR ---
     function falarTexto(texto) {
       if (!texto) return;
       window.speechSynthesis.cancel();
@@ -429,7 +454,6 @@
       window.speechSynthesis.cancel();
     }
 
-    // --- LEITOR PDF ---
     async function abrirPDFLocal() {
       const file = document.getElementById('pdf-file').files[0];
       if (!file) return;
@@ -466,7 +490,6 @@
       carregarPagina(paginaAtual + delta);
     }
 
-    // --- IMAGEM ---
     function gerarImagem() {
       const prompt = document.getElementById('img-prompt').value.trim();
       if (!prompt) return;
