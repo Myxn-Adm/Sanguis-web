@@ -725,6 +725,7 @@
     .msg.user { background: linear-gradient(135deg, #7F1D1D 0%, #581313 100%); border: 1px solid rgba(239, 68, 68, 0.35); align-self: flex-end; max-width: 85%; color: #fff; }
     .msg.bot { background: #0B0C10; border: 1px solid var(--border-subtle); align-self: flex-start; width: 100%; }
     img.gerada { max-width: 100%; border-radius: 10px; border: 1px solid var(--border-crimson); margin-top: 14px; }
+
     /* MENU DE CONTEXTO (BOTÃO DIREITO NA PÁGINA) */
     .ctx-menu {
       position: fixed;
@@ -1098,19 +1099,19 @@
             </div>
           </div>
           <div class="reader-utils-bar">
-              <input type="text" id="pdf-busca-interna" placeholder="Buscar palavra no livro..." style="max-width:210px; margin:0; padding:6px 10px; font-size:0.8rem;" onkeydown="if(event.key==='Enter')buscarNoLivroAtual()">
-              <button type="button" class="hl-btn" onclick="buscarNoLivroAtual()">Localizar</button>
-              <button type="button" class="hl-btn" onclick="alterarFonteLeitor(-0.06)" title="Diminuir fonte">A-</button>
-              <button type="button" class="hl-btn" onclick="alterarFonteLeitor(0.06)" title="Aumentar fonte">A+</button>
-              <button type="button" class="hl-btn" id="btn-bookmark-pag" onclick="alternarFavoritoPagina()">Favoritar Pág.</button>
-              <button type="button" class="hl-btn" onclick="abrirCadernoGrifos()">Caderno de Grifos</button>
-              <button type="button" class="hl-btn" onclick="gerarFlashcardsPagina()">Flashcards Anki</button>
-              <button type="button" class="hl-btn" onclick="explicarTrechoSelecionado()">Explicar Seleção</button>
-              <button type="button" class="hl-btn" id="btn-pomodoro" onclick="alternarPomodoro()">Pomodoro 25:00</button>
-              <button type="button" class="hl-btn" onclick="abrirMetricasLeitura()">Métricas & Backup</button>
-              <button type="button" class="hl-btn" id="btn-modo-foco" onclick="alternarModoFoco()">Modo Foco</button>
-            </div>
-            <div id="lista-bookmarks" class="row" style="margin-top:8px;"></div>
+            <input type="text" id="pdf-busca-interna" placeholder="Buscar palavra no livro..." style="max-width:210px; margin:0; padding:6px 10px; font-size:0.8rem;" onkeydown="if(event.key==='Enter')buscarNoLivroAtual()">
+            <button type="button" class="hl-btn" onclick="buscarNoLivroAtual()">Localizar</button>
+            <button type="button" class="hl-btn" onclick="alterarFonteLeitor(-0.06)" title="Diminuir fonte">A-</button>
+            <button type="button" class="hl-btn" onclick="alterarFonteLeitor(0.06)" title="Aumentar fonte">A+</button>
+            <button type="button" class="hl-btn" id="btn-bookmark-pag" onclick="alternarFavoritoPagina()">Favoritar Pág.</button>
+            <button type="button" class="hl-btn" onclick="abrirCadernoGrifos()">Caderno de Grifos</button>
+            <button type="button" class="hl-btn" onclick="gerarFlashcardsPagina()">Flashcards Anki</button>
+            <button type="button" class="hl-btn" onclick="explicarTrechoSelecionado()">Explicar Seleção</button>
+            <button type="button" class="hl-btn" id="btn-pomodoro" onclick="alternarPomodoro()">Pomodoro 25:00</button>
+            <button type="button" class="hl-btn" onclick="abrirMetricasLeitura()">Métricas & Backup</button>
+            <button type="button" class="hl-btn" id="btn-modo-foco" onclick="alternarModoFoco()">Modo Foco</button>
+          </div>
+          <div id="lista-bookmarks" class="row" style="margin-top:8px;"></div>
         </div>
 
         <div class="grid-2">
@@ -1164,6 +1165,7 @@
       </section>
     </main>
   </div>
+
   <!-- MENU DE CONTEXTO DO BOTÃO DIREITO NA PÁGINA -->
   <div id="ctx-menu-pagina" class="ctx-menu oculto" onclick="event.stopPropagation()">
     <div class="ctx-header" id="ctx-menu-titulo">Página 1</div>
@@ -1245,7 +1247,6 @@
       overdrive: 'Você atua como conselheiro executivo de alta direção: análise profunda, visão sistêmica, rigor técnico e clareza absoluta. Responda em português do Brasil.'
     };
 
-    // CATÁLOGO MULTI-ASSUNTOS COMPLETO (TODOS PASSANDO NA TELA COM PLATAFORMAS E FAIXAS DE VALOR)
     const CATALOGO_ASSUNTOS = [
       {
         id: 'estrategia',
@@ -1372,7 +1373,6 @@
       const item = JSON.parse(decodeURIComponent(livroJsonEncoded));
       const meta = META_LIVROS_CACHE[item.titulo.toLowerCase()] || {};
       const capa = item.capa || meta.capa || '';
-      const precoReal = meta.precoLive || item.preco || 'Consultar';
       const faixa = meta.precoLive
         ? `Preço verificado no Google Play: ${meta.precoLive} (compare edições físicas abaixo)`
         : (item.faixa || 'Edição Física e Digital disponíveis nas plataformas');
@@ -1429,7 +1429,6 @@
       document.getElementById('modal-plataformas').classList.add('oculto');
     }
 
-    // --- ENRIQUECIMENTO DE CAPAS & PREÇOS REAIS VIA GOOGLE BOOKS API ---
     // --- ENRIQUECIMENTO DE CAPAS REAIS (GOOGLE BOOKS + OPEN LIBRARY) & PREÇOS ---
     async function buscarMetadadosGoogleBooks(titulo, autor = '') {
       const chave = titulo.toLowerCase();
@@ -1470,7 +1469,6 @@
         }
       } catch {}
 
-      // Fallback para capa fotográfica real na Open Library caso o Google Books não tenha miniatura
       if (!capa) {
         try {
           const olUrl = `https://openlibrary.org/search.json?title=${encodeURIComponent(tituloBase)}&author=${encodeURIComponent(autor)}&limit=3`;
@@ -1494,39 +1492,6 @@
       META_LIVROS_CACHE[chave] = meta;
       localStorage.setItem(COVERS_CACHE_KEY, JSON.stringify(META_LIVROS_CACHE));
       return meta;
-    }
-      try {
-        const q = encodeURIComponent(`intitle:${titulo} ${autor}`.trim());
-        const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=1&country=BR`);
-        const d = await r.json();
-        const item = d.items?.[0];
-        if (!item) return null;
-        const v = item.volumeInfo || {};
-        const s = item.saleInfo || {};
-        let capa = v.imageLinks?.thumbnail || v.imageLinks?.smallThumbnail || '';
-        if (capa) capa = capa.replace(/^http:\/\//i, 'https://').replace('&edge=curl', '');
-
-        let precoLive = '';
-        if (s.retailPrice?.amount) {
-          precoLive = `R$ ${Number(s.retailPrice.amount).toFixed(2).replace('.', ',')}`;
-        } else if (s.listPrice?.amount) {
-          precoLive = `R$ ${Number(s.listPrice.amount).toFixed(2).replace('.', ',')}`;
-        }
-
-        const meta = {
-          capa,
-          precoLive,
-          buyLink: s.buyLink || v.infoLink || '',
-          sinopse: v.description || '',
-          paginas: v.pageCount || 0,
-          ts: Date.now()
-        };
-        META_LIVROS_CACHE[chave] = meta;
-        localStorage.setItem(COVERS_CACHE_KEY, JSON.stringify(META_LIVROS_CACHE));
-        return meta;
-      } catch {
-        return null;
-      }
     }
 
     function criarCardCatalogoExterno(item, badgeTexto = 'CATÁLOGO', badgeClasse = 'crimson') {
@@ -1602,7 +1567,6 @@
         }
       }
 
-      // Carrega capas e valores reais do Google Books em segundo plano sem travar a tela
       enriquecerCapasEmSegundoPlano();
     }
 
@@ -2150,7 +2114,6 @@
     function criarCardPosterLivro(book, mostrarProgresso = false) {
       const pct = book.totalPages > 0 ? Math.min(100, Math.round((book.currentPage / book.totalPages) * 100)) : 0;
       const mb = (book.size / (1024 * 1024)).toFixed(1);
-      const badgeClass = book.finished ? 'poster-badge offline' : 'poster-badge offline';
       const badgeTxt = book.finished ? 'CONCLUÍDO' : (book.currentPage > 1 ? `PÁG. ${book.currentPage}` : 'OFFLINE');
 
       const capaHtml = book.coverDataUrl
@@ -2166,7 +2129,7 @@
       card.innerHTML = `
         <div class="poster-cover" onclick="abrirLivroDaBiblioteca('${book.id}')">
           ${capaHtml}
-          <span class="${badgeClass}">${badgeTxt}</span>
+          <span class="poster-badge offline">${badgeTxt}</span>
           <span class="poster-price-tag">${mb} MB</span>
         </div>
         ${mostrarProgresso ? `<div class="progress-track"><div class="progress-fill ${book.finished ? 'done' : ''}" style="width:${book.finished ? 100 : pct}%"></div></div>` : ''}
@@ -2560,6 +2523,7 @@ Responda SOMENTE com um array JSON válido neste formato:
       bodyEl.innerHTML = itens
         .map(it => `<span class="tts-seg" id="seg-${num}-${it.idx}">${aplicarGrifosNoTexto(it.txt, num)}</span>`)
         .join('');
+      bodyEl.style.fontSize = TAMANHO_FONTE_LEITOR + 'rem';
 
       if (num === paginaAtual) atualizarStatusGrifos(num);
     }
@@ -2737,7 +2701,7 @@ Responda SOMENTE com um array JSON válido neste formato:
       irParaPagina(pag, true);
     }
 
-    // --- 10 FERRAMENTAS EXECUTIVAS DO LEITOR ---
+    // --- FERRAMENTAS EXECUTIVAS DO LEITOR ---
     let TAMANHO_FONTE_LEITOR = 0.95;
     let POMODORO_TIMER = null;
     let POMODORO_SEGUNDOS = 25 * 60;
@@ -2751,7 +2715,6 @@ Responda SOMENTE com um array JSON válido neste formato:
       document.getElementById('modal-utilitarios').classList.remove('oculto');
     }
 
-    // 1. Ajuste Tipográfico
     function alterarFonteLeitor(delta) {
       TAMANHO_FONTE_LEITOR = Math.max(0.78, Math.min(1.45, +(TAMANHO_FONTE_LEITOR + delta).toFixed(2)));
       document.querySelectorAll('.page-body').forEach(el => {
@@ -2759,7 +2722,6 @@ Responda SOMENTE com um array JSON válido neste formato:
       });
     }
 
-    // 2. Busca Interna no Livro
     async function buscarNoLivroAtual() {
       if (!pdfDoc) return;
       const termo = document.getElementById('pdf-busca-interna').value.trim().toLowerCase();
@@ -2781,7 +2743,6 @@ Responda SOMENTE com um array JSON válido neste formato:
       document.getElementById('hl-info').textContent = `"${termo}" encontrado em ${encontradas.length} pág(s): ${encontradas.slice(0, 8).join(', ')}`;
     }
 
-    // 3. Favoritos / Marcadores de Página
     function chaveBookmarksLivro() {
       return 'sanguis_bm_' + btoa(unescape(encodeURIComponent(nomeLivroAtual || 'default'))).slice(0, 40);
     }
@@ -2815,7 +2776,6 @@ Responda SOMENTE com um array JSON válido neste formato:
         lista.map(p => `<button type="button" class="bookmark-chip" onclick="irParaPagina(${p}, true)">Pág. ${p}</button>`).join('');
     }
 
-    // 4. Caderno de Grifos Exportável (.md / .txt)
     function abrirCadernoGrifos() {
       if (!nomeLivroAtual) return alert('Abra um livro primeiro.');
       const paginas = new Set([
@@ -2872,7 +2832,6 @@ Responda SOMENTE com um array JSON válido neste formato:
       setTimeout(() => URL.revokeObjectURL(url), 3000);
     }
 
-    // 5. Gerador de Flashcards Anki
     async function gerarFlashcardsPagina() {
       if (!textoAtualPDF || textoAtualPDF.length < 30) return alert('Abra uma página com texto primeiro.');
       abrirModalUtilitarios(`
@@ -2900,7 +2859,6 @@ Responda SOMENTE com um array JSON válido neste formato:
       `);
     }
 
-    // 6. Explicação Contextual ao Selecionar Termo
     async function explicarTrechoSelecionado() {
       const sel = window.getSelection()?.toString().trim();
       if (!sel || sel.length < 2) return alert('Selecione uma palavra ou frase no texto do livro primeiro.');
@@ -2925,7 +2883,6 @@ Responda SOMENTE com um array JSON válido neste formato:
       `);
     }
 
-    // 7. Cronômetro Pomodoro Integrado
     function alternarPomodoro() {
       const btn = document.getElementById('btn-pomodoro');
       if (POMODORO_TIMER) {
@@ -2951,7 +2908,6 @@ Responda SOMENTE com um array JSON válido neste formato:
       }, 1000);
     }
 
-    // 8. Modo Foco
     function alternarModoFoco() {
       document.body.classList.toggle('modo-foco');
       const ativo = document.body.classList.contains('modo-foco');
@@ -2959,7 +2915,6 @@ Responda SOMENTE com um array JSON válido neste formato:
       if (btn) btn.textContent = ativo ? 'Sair do Foco' : 'Modo Foco';
     }
 
-    // 9 & 10. Dashboard de Métricas & Backup Completo de Grifos
     async function abrirMetricasLeitura() {
       const livros = await listarLivrosDB();
       const concluidos = livros.filter(b => b.finished).length;
@@ -3225,6 +3180,7 @@ ${trecho.slice(0, 5500)}`;
             generationConfig: {
               responseModalities: ['AUDIO'],
               speechConfig: {
+                languageCode: 'pt-BR',
                 voiceConfig: { prebuiltVoiceConfig: { voiceName: voz } }
               }
             }
@@ -3344,6 +3300,7 @@ ${trecho.slice(0, 5500)}`;
         MODO_LEITURA_LIVRO = false;
         nomeLivroAtual = nomeArquivo;
         carregarGrifosLivro(nomeLivroAtual);
+        renderizarListaBookmarks();
 
         status.textContent = 'Carregando obra...';
         pdfDoc = await pdfjsLib.getDocument({ data: buffer.slice(0) }).promise;
