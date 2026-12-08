@@ -919,6 +919,7 @@
         <button type="button" class="btn-sec" onclick="exportarArquivoBackup()">Exportar Backup</button>
         <input type="file" id="import-file-interno" accept=".sanguis,.json" hidden onchange="processarImportacaoInterna(this)">
         <button type="button" class="btn-sec" onclick="document.getElementById('import-file-interno').click()">Importar Backup</button>
+        <button type="button" class="btn-outline-red" onclick="trancarPainel()">
           <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           Bloquear
         </button>
@@ -3460,6 +3461,7 @@ ${trecho.slice(0, 5500)}`;
       };
       box.appendChild(img);
     }
+  </script>
   <script>
 (function () {
   const LOGIN_FIXO = "";
@@ -3824,6 +3826,10 @@ ${trecho.slice(0, 5500)}`;
       }
       if (hashSalvo && hashDigitado !== hashSalvo) {
         throw new Error("Senha Mestre incorreta.");
+      }
+
+      if (!localStorage.getItem("sanguis_vault_v3")) {
+        throw new Error("Nenhum cofre encontrado neste navegador. Clique em 'Restaurar Backup (.sanguis)' abaixo para carregar seus dados.");
       }
 
       if (typeof window.verificarOTP === "function") {
