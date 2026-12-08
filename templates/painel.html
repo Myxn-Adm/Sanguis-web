@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sanguis Web — Central</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0b0e14; color: #e2e8f0; display: flex; flex-direction: column; min-height: 100vh; }
+    header { background: #131822; border-bottom: 1px solid #242d3d; padding: 12px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .brand { font-weight: 700; color: #38bdf8; font-size: 1.1rem; }
+    nav { display: flex; gap: 8px; flex-wrap: wrap; }
+    nav button { background: #1e2636; color: #cbd5e1; border: 1px solid #2e3a52; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 500; }
+    nav button.ativo { background: #0284c7; color: #fff; border-color: #38bdf8; }
+    .sair { background: #7f1d1d !important; border-color: #991b1b !important; color: #fecaca !important; text-decoration: none; padding: 8px 12px; border-radius: 8px; font-size: 0.85rem; }
+    main { flex: 1; max-width: 960px; width: 100%; margin: 0 auto; padding: 18px; }
+    .aba { display: none; }
+    .aba.ativa { display: block; }
+    .box { background: #131822; border: 1px solid #242d3d; border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+    textarea, input[type="text"], input[type="number"], select { width: 100%; background: #0b0e14; color: #f8fafc; border: 1px solid #334155; border-radius: 8px; padding: 10px; font-size: 0.95rem; }
+    .btn { background: #0284c7; color: #fff; border: none; padding: 10px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    .btn:hover { background: #0369a1; }
+    .btn-sec { background: #1e293b; border: 1px solid #334155; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+    #chat-log { max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; }
+    .msg { padding: 12px 14px; border-radius: 10px; white-space: pre-wrap; line-height: 1.5; }
+    .msg.user { background: #1e3a5f; align-self: flex-end; max-width: 85%; }
+    .msg.bot { background: #161d2b; border: 1px solid #263147; align-self: flex-start; width: 100%; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
+    pre { white-space: pre-wrap; font-family: inherit; margin: 0; line-height: 1.55; color: #cbd5e1; max-height: 360px; overflow-y: auto; }
+    img.gerada { max-width: 100%; border-radius: 12px; border: 1px solid #334155; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">⚡ SANGUIS WEB</div>
+    <nav>
+      <button class="ativo" onclick="abrirAba('chat', this)">💬 Chat IA</button>
+      <button onclick="abrirAba('pdf', this)">📖 Leitor PDF & Áudio</button>
+      <button onclick="abrirAba('img', this)">🎨 Estúdio Imagem</button>
+    </nav>
+    <a class="sair" href="/logout">🔒 Trancar</a>
+  </header>
+
+  <main>
+    <!-- ABA 1: CHAT -->
+    <section id="aba-chat" class="aba ativa">
+      <div class="box">
+        <div class="row" style="margin-top:0; margin-bottom:10px;">
+          <select id="chat-modo" style="max-width: 220px;">
+            <option value="normal">🧠 Modo Normal</option>
+            <option value="bope">⚔️ Modo BOPE</option>
+            <option value="overdrive">⚡ Modo Overdrive</option>
+          </select>
+          <select id="voz-select" style="max-width: 240px;">
+            <option value="pt-BR-AntonioNeural">🎙️ Voz: Antônio (Masculina)</option>
+            <option value="pt-BR-FranciscaNeural">🎙️ Voz: Francisca (Feminina)</option>
+          </select>
+        </div>
+        <div id="chat-log"></div>
+        <textarea id="chat-input" rows="3" placeholder="Digite sua mensagem ou comando para o Sanguis..."></textarea>
+        <div class="row">
+          <button class="btn" onclick="enviarChat()">Enviar</button>
+          <button class="btn btn-sec" onclick="document.getElementById('chat-log').innerHTML=''">Limpar Tela</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 2: LEITOR PDF -->
+    <section id="aba-pdf" class="aba">
+      <div class="box">
+        <div class="row" style="margin-top:0;">
+          <input type="file" id="pdf-file" accept=".pdf" style="max-width: 320px;">
+          <button class="btn" onclick="enviarPDF()">Carregar Livro (.PDF)</button>
+          <span id="pdf-status" style="color:#38bdf8; font-size:0.9rem;"></span>
+        </div>
+        <div class="row" id="pdf-controles" style="display:none;">
+          <button class="btn btn-sec" onclick="mudarPagina(-1)">◀️ Anterior</button>
+          <input type="number" id="pdf-pag-num" value="1" min="1" style="width:90px;">
+          <button class="btn btn-sec" onclick="carregarPagina(document.getElementById('pdf-pag-num').value)">Ir</button>
+          <button class="btn btn-sec" onclick="mudarPagina(1)">▶️ Próxima</button>
+          <button class="btn" onclick="narrarTexto(textoAtualPDF)">🔊 Ouvir Página</button>
+          <button class="btn" onclick="narrarTexto(resumoAtualPDF)">🎧 Ouvir Resumo</button>
+        </div>
+        <div class="row">
+          <audio id="player-audio" controls style="width:100%; display:none;"></audio>
+          <select id="vel-audio" onchange="document.getElementById('player-audio').playbackRate=parseFloat(this.value)" style="max-width:160px;">
+            <option value="1">Velocidade: 1.0x</option>
+            <option value="1.25">Velocidade: 1.25x</option>
+            <option value="1.5">Velocidade: 1.5x</option>
+            <option value="2">Velocidade: 2.0x</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="box">
+          <h3 style="margin-top:0; color:#38bdf8;">📄 Texto da Página</h3>
+          <pre id="pdf-texto">Carregue um PDF acima para começar.</pre>
+        </div>
+        <div class="box">
+          <h3 style="margin-top:0; color:#38bdf8;">📝 Resumo Inteligente</h3>
+          <pre id="pdf-resumo">O resumo aparecerá aqui automaticamente.</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 3: IMAGEM -->
+    <section id="aba-img" class="aba">
+      <div class="box">
+        <textarea id="img-prompt" rows="3" placeholder="Descreva a imagem que deseja criar..."></textarea>
+        <div class="row">
+          <select id="img-estilo" style="max-width:220px;">
+            <option value="photorealistic, cinematic lighting">Estilo: Realista</option>
+            <option value="anime style, sharp lines, vibrant">Estilo: Anime</option>
+            <option value="movie still, 35mm lens, dramatic">Estilo: Filme</option>
+            <option value="3d render, unreal engine 5">Estilo: 3D</option>
+          </select>
+          <button class="btn" onclick="gerarImagem()">Gerar Imagem HD</button>
+        </div>
+        <div id="img-resultado"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let paginaAtual = 1, totalPaginas = 1, textoAtualPDF = "", resumoAtualPDF = "";
+
+    function abrirAba(nome, btn) {
+      document.querySelectorAll('.aba').forEach(a => a.classList.remove('ativa'));
+      document.querySelectorAll('nav button').forEach(b => b.classList.remove('ativo'));
+      document.getElementById('aba-' + nome).classList.add('ativa');
+      btn.classList.add('ativo');
+    }
+
+    async function enviarChat() {
+      const input = document.getElementById('chat-input');
+      const texto = input.value.trim();
+      if (!texto) return;
+      input.value = '';
+      const log = document.getElementById('chat-log');
+      log.innerHTML += `<div class="msg user">${texto}</div>`;
+      const respDiv = document.createElement('div');
+      respDiv.className = 'msg bot';
+      respDiv.textContent = 'Processando...';
+      log.appendChild(respDiv);
+      log.scrollTop = log.scrollHeight;
+
+      const r = await fetch('/api/chat', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({mensagem: texto, modo: document.getElementById('chat-modo').value})
+      });
+      const d = await r.json();
+      const resposta = d.resposta || d.erro || 'Erro desconhecido.';
+      respDiv.textContent = resposta;
+      const btnAudio = document.createElement('button');
+      btnAudio.className = 'btn btn-sec';
+      btnAudio.style.marginTop = '8px';
+      btnAudio.style.display = 'block';
+      btnAudio.textContent = '🔊 Ouvir Resposta';
+      btnAudio.onclick = () => narrarTexto(resposta);
+      respDiv.appendChild(btnAudio);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function narrarTexto(texto) {
+      if (!texto) return;
+      const player = document.getElementById('player-audio');
+      player.style.display = 'block';
+      const r = await fetch('/api/tts', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({texto, voz: document.getElementById('voz-select').value})
+      });
+      if (!r.ok) return alert('Falha ao gerar áudio.');
+      const blob = await r.blob();
+      player.src = URL.createObjectURL(blob);
+      player.playbackRate = parseFloat(document.getElementById('vel-audio').value);
+      player.play();
+    }
+
+    async function enviarPDF() {
+      const file = document.getElementById('pdf-file').files[0];
+      if (!file) return alert('Selecione um arquivo .pdf primeiro.');
+      const status = document.getElementById('pdf-status');
+      status.textContent = 'Enviando livro...';
+      const form = new FormData();
+      form.append('pdf', file);
+      const r = await fetch('/api/pdf/upload', {method: 'POST', body: form});
+      const d = await r.json();
+      if (d.erro) { status.textContent = d.erro; return; }
+      totalPaginas = d.total_paginas;
+      status.textContent = `${d.titulo} (${totalPaginas} páginas)`;
+      document.getElementById('pdf-controles').style.display = 'flex';
+      carregarPagina(1);
+    }
+
+    async function carregarPagina(num) {
+      paginaAtual = Math.max(1, Math.min(parseInt(num) || 1, totalPaginas));
+      document.getElementById('pdf-pag-num').value = paginaAtual;
+      document.getElementById('pdf-texto').textContent = 'Carregando página...';
+      document.getElementById('pdf-resumo').textContent = 'Gerando resumo...';
+      const r = await fetch('/api/pdf/pagina', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({pagina: paginaAtual})
+      });
+      const d = await r.json();
+      textoAtualPDF = d.texto || '';
+      resumoAtualPDF = d.resumo || '';
+      document.getElementById('pdf-texto').textContent = textoAtualPDF;
+      document.getElementById('pdf-resumo').textContent = resumoAtualPDF;
+    }
+
+    function mudarPagina(delta) {
+      carregarPagina(paginaAtual + delta);
+    }
+
+    async function gerarImagem() {
+      const prompt = document.getElementById('img-prompt').value.trim();
+      if (!prompt) return;
+      const box = document.getElementById('img-resultado');
+      box.innerHTML = '<p>Gerando imagem...</p>';
+      const r = await fetch('/api/imagem', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({prompt, estilo: document.getElementById('img-estilo').value})
+      });
+      const d = await r.json();
+      box.innerHTML = `<img class="gerada" src="${d.url}" alt="Imagem gerada"><br><a class="btn" style="display:inline-block;margin-top:10px;text-decoration:none;" href="${d.url}" target="_blank">Abrir / Baixar HD</a>`;
+    }
+  </script>
+</body>
+</html>
