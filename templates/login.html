@@ -3,33 +3,39 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sanguis Web — Acesso Restrito</title>
+  <title>Acesso</title>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: #0b0e14; color: #e2e8f0; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 16px; }
-    .card { background: #131822; border: 1px solid #242d3d; border-radius: 14px; padding: 28px; width: 100%; max-width: 380px; box-shadow: 0 20px 40px rgba(0,0,0,0.5); }
-    h1 { margin: 0 0 6px; font-size: 1.4rem; color: #38bdf8; }
-    p { margin: 0 0 20px; font-size: 0.9rem; color: #94a3b8; }
-    label { display: block; font-size: 0.85rem; margin-bottom: 6px; color: #cbd5e1; }
-    input { width: 100%; padding: 12px; margin-bottom: 16px; border-radius: 8px; border: 1px solid #334155; background: #0b0e14; color: #fff; font-size: 1rem; }
+    body { margin: 0; background: #080a0f; color: #e2e8f0; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 16px; }
+    .card { background: #10141d; border: 1px solid #1e2636; border-radius: 14px; padding: 26px; width: 100%; max-width: 340px; text-align: center; box-shadow: 0 20px 40px rgba(0,0,0,0.6); }
+    .qr-box { background: #ffffff; padding: 10px; border-radius: 10px; display: inline-block; margin-bottom: 18px; }
+    .qr-box img { display: block; width: 190px; height: 190px; }
+    input { width: 100%; padding: 13px; margin-bottom: 14px; border-radius: 8px; border: 1px solid #2a3548; background: #080a0f; color: #fff; font-size: 1.15rem; text-align: center; letter-spacing: 3px; }
+    input[type="password"] { letter-spacing: 1px; }
     input:focus { outline: none; border-color: #38bdf8; }
     button { width: 100%; padding: 12px; border: none; border-radius: 8px; background: #0284c7; color: #fff; font-weight: 600; font-size: 1rem; cursor: pointer; }
     button:hover { background: #0369a1; }
-    .erro { background: rgba(239,68,68,0.15); border: 1px solid #ef4444; color: #fca5a5; padding: 10px; border-radius: 8px; margin-bottom: 16px; font-size: 0.85rem; }
+    .erro { background: rgba(239,68,68,0.12); border: 1px solid #991b1b; color: #fca5a5; padding: 8px; border-radius: 8px; margin-bottom: 14px; font-size: 0.85rem; }
   </style>
 </head>
 <body>
   <form class="card" method="POST">
-    <h1>🛡️ Sanguis Web</h1>
-    <p>Painel Privado — Autenticação Obrigatória</p>
     {% if erro %}<div class="erro">{{ erro }}</div>{% endif %}
-    <label>Senha Mestre</label>
-    <input type="password" name="senha" required autofocus placeholder="••••••••••••">
-    {% if usa_aegis %}
-    <label>Código Aegis (6 dígitos)</label>
-    <input type="text" name="codigo" inputmode="numeric" maxlength="6" required placeholder="000000">
+
+    {% if etapa == "totp" %}
+      <input type="hidden" name="etapa" value="totp">
+      {% if qr_img %}
+        <div class="qr-box">
+          <img src="data:image/png;base64,{{ qr_img }}" alt="">
+        </div>
+      {% endif %}
+      <input type="text" name="codigo" inputmode="numeric" maxlength="6" autocomplete="off" required autofocus placeholder="••••••">
+      <button type="submit">→</button>
+    {% else %}
+      <input type="hidden" name="etapa" value="senha">
+      <input type="password" name="senha" autocomplete="current-password" required autofocus placeholder="••••••••">
+      <button type="submit">Entrar</button>
     {% endif %}
-    <button type="submit">Desbloquear Painel</button>
   </form>
 </body>
 </html>
