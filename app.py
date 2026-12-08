@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import hashlib
 import io
 import os
 import secrets
@@ -8,19 +10,20 @@ from urllib.parse import quote
 
 import edge_tts
 import pyotp
+import qrcode
 import requests
 from flask import Flask, jsonify, redirect, render_template, request, send_file, session, url_for
 from pypdf import PdfReader
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("FLASK_SECRET", secrets.token_hex(32))
+app.secret_key = os.environ.get("FLASK_SECRET", "sanguis_fallback_secret_2026")
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
 WEB_SENHA = os.environ.get("WEB_SENHA", "").strip()
-AEGIS_SECRET = os.environ.get("AEGIS_SECRET", "").strip().replace(" ", "")
 
 LIVROS_MEMORIA = {}
+QR_PAREADO = False
 
 PERSONAS = {
     "normal": "Você é o Sanguis Web, um assistente estratégico, direto, inteligente e objetivo. Responda em português do Brasil.",
@@ -29,12 +32,32 @@ PERSONAS = {
 }
 
 
+def obter_segredo_totp() -> str:
+    manual = os.environ.get("AEGIS_SECRET", "").strip().replace(" ", "")
+    if manual:
+        return manual
+    semente = f"{WEB_SENHA}:{app.secret_key}:SANGUIS_WEB_EXCLUSIVO".encode("utf-8")
+    digest = hashlib.sha256(semente).digest()[:20]
+    return base64.b32encode(digest).decode("utf-8")
+
+
+def gerar_qr_base64() -> str:
+    segredo = obter_segredo_totp()
+    uri = pyotp.totp.TOTP(segredo).provisioning_uri(
+        name="Acesso", issuer_name="SanguisWeb"
+    )
+    img = qrcode.make(uri)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode("utf-8")
+
+
 def login_obrigatorio(f):
     @wraps(f)
     def wrapper(*args, **kwargs):
         if not session.get("autenticado"):
             if request.path.startswith("/api/"):
-                return jsonify({"erro": "Sessão expirada. Faça login novamente."}), 401
+                return jsonify({"erro": "Sessão expirada."}), 401
             return redirect(url_for("login"))
         return f(*args, **kwargs)
     return wrapper
@@ -72,35 +95,50 @@ async def _sintetizar_audio(texto: str, voz: str) -> bytes:
 
 @app.route("/health")
 def health():
-    return "Sanguis Web Online", 200
+    return "Online", 200
 
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
+    global QR_PAREADO
+
     if session.get("autenticado"):
         return redirect(url_for("painel"))
 
     erro = None
+    etapa = "senha" if session.get("totp_ok") else "totp"
+
     if request.method == "POST":
-        senha = request.form.get("senha", "").strip()
-        codigo = request.form.get("codigo", "").strip().replace(" ", "")
+        acao = request.form.get("etapa", "totp")
 
-        senha_ok = bool(WEB_SENHA) and secrets.compare_digest(senha, WEB_SENHA)
-        aegis_ok = True
-        if AEGIS_SECRET:
-            try:
-                totp = pyotp.TOTP(AEGIS_SECRET)
-                aegis_ok = totp.verify(codigo, valid_window=1)
-            except Exception:
-                aegis_ok = False
+        if acao == "totp":
+            codigo = request.form.get("codigo", "").strip().replace(" ", "")
+            totp = pyotp.TOTP(obter_segredo_totp())
+            if totp.verify(codigo, valid_window=1):
+                session["totp_ok"] = True
+                etapa = "senha"
+            else:
+                erro = "Código inválido."
+                etapa = "totp"
 
-        if senha_ok and aegis_ok:
-            session["autenticado"] = True
-            session["uid"] = str(uuid.uuid4())
-            return redirect(url_for("painel"))
-        erro = "Senha ou código do Aegis inválido."
+        elif acao == "senha":
+            if not session.get("totp_ok"):
+                return redirect(url_for("login"))
 
-    return render_template("login.html", erro=erro, usa_aegis=bool(AEGIS_SECRET))
+            senha = request.form.get("senha", "").strip()
+            if WEB_SENHA and secrets.compare_digest(senha, WEB_SENHA):
+                session.pop("totp_ok", None)
+                session["autenticado"] = True
+                session["uid"] = str(uuid.uuid4())
+                QR_PAREADO = True
+                return redirect(url_for("painel"))
+            else:
+                session.pop("totp_ok", None)
+                erro = "Acesso negado."
+                etapa = "totp"
+
+    qr_img = gerar_qr_base64() if (etapa == "totp" and not QR_PAREADO) else None
+    return render_template("login.html", etapa=etapa, qr_img=qr_img, erro=erro)
 
 
 @app.route("/logout")
@@ -113,6 +151,12 @@ def logout():
 @login_obrigatorio
 def painel():
     return render_template("painel.html")
+
+
+@app.route("/api/qr", methods=["GET"])
+@login_obrigatorio
+def api_qr():
+    return jsonify({"qr": gerar_qr_base64()})
 
 
 @app.route("/api/chat", methods=["POST"])
