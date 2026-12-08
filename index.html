@@ -140,7 +140,7 @@
           </div>
           <div class="row oculto" id="pdf-controles" style="margin-top:12px;">
             <button class="btn-sec" onclick="mudarPagina(-1)">◀️ Anterior</button>
-            <input type="number" id="pdf-pag-num" value="1" min="1" style="width:85px; margin:0;">
+            <input type="number" id="pdf-pag-num" value="1" min="1" style="width:85px; margin:0;" onchange="carregarPagina(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();carregarPagina(this.value);}">
             <button class="btn-sec" onclick="carregarPagina(document.getElementById('pdf-pag-num').value)">Ir</button>
             <button class="btn-sec" onclick="mudarPagina(1)">▶️ Próxima</button>
             <button onclick="falarTexto(textoAtualPDF)">🔊 Ouvir Página</button>
@@ -150,7 +150,7 @@
         </div>
         <div class="grid-2">
           <div class="box">
-            <h3 style="margin-top:0; color:#38bdf8;">📄 Texto da Página</h3>
+            <h3 id="pdf-texto-titulo" style="margin-top:0; color:#38bdf8;">📄 Texto da Página</h3>
             <pre id="pdf-texto">Selecione um arquivo .pdf acima.</pre>
           </div>
           <div class="box">
@@ -267,7 +267,6 @@
       return code.toString().padStart(6, '0');
     }
 
-    // Tolera ate +-5 minutos de diferenca entre relogio do PC e do celular
     async function validarCodigoAegis(secret, codigoDigitado) {
       const limpo = codigoDigitado.replace(/\D/g, '');
       if (limpo.length !== 6) return false;
@@ -430,7 +429,7 @@
     }
 
     async function chamarGemini(prompt, sistema = PERSONAS.normal) {
-      const modelos = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+      const modelos = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-4-hydrogen'];
       let ultimoErro = '';
       for (const modelo of modelos) {
         try {
@@ -447,9 +446,9 @@
           if (r.ok && d.candidates?.[0]?.content?.parts?.[0]?.text) {
             return d.candidates[0].content.parts[0].text;
           }
-          ultimoErro = d.error?.message || `HTTP ${r.status}`;
+          ultimoErro = `[${modelo}] ` + (d.error?.message || `HTTP ${r.status}`);
         } catch (e) {
-          ultimoErro = e.message;
+          ultimoErro = `[${modelo}] ` + e.message;
         }
       }
       return 'Erro Gemini: ' + ultimoErro;
@@ -523,17 +522,25 @@
       if (!pdfDoc) return;
       paginaAtual = Math.max(1, Math.min(parseInt(num) || 1, totalPaginas));
       document.getElementById('pdf-pag-num').value = paginaAtual;
+      document.getElementById('pdf-texto-titulo').textContent = `📄 Texto da Página (${paginaAtual} / ${totalPaginas})`;
       document.getElementById('pdf-texto').textContent = 'Extraindo texto...';
       document.getElementById('pdf-resumo').textContent = 'Gerando resumo...';
 
       try {
         const page = await pdfDoc.getPage(paginaAtual);
         const content = await page.getTextContent();
-        textoAtualPDF = content.items.map(i => i.str).join(' ').replace(/-\s+/g, '').replace(/\s+/g, ' ').trim();
-        document.getElementById('pdf-texto').textContent = textoAtualPDF || '[Página sem texto selecionável]';
+        let bruto = content.items.map(i => i.str).join(' ');
+        bruto = bruto
+          .replace(/\d{2}\/\d{2}\/\d{4}\s+bcl_\S+\s+https?:\/\/\S+\s+\d+\/\d+/gi, '')
+          .replace(/-\s+/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
 
-        if (textoAtualPDF.length < 15) {
-          resumoAtualPDF = 'Página sem texto selecionável.';
+        textoAtualPDF = bruto;
+        document.getElementById('pdf-texto').textContent = textoAtualPDF || '[Página sem texto selecionável — capa ou imagem]';
+
+        if (textoAtualPDF.length < 20) {
+          resumoAtualPDF = 'Página sem texto do livro (capa, folha em branco ou imagem escaneada). Avance para as próximas páginas.';
         } else {
           resumoAtualPDF = await chamarGemini(`Resuma os pontos principais desta página de livro em tópicos curtos e claros (máximo 5 tópicos):\n\n${textoAtualPDF.slice(0, 6000)}`);
         }
