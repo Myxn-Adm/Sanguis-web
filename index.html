@@ -3462,262 +3462,13 @@ ${trecho.slice(0, 5500)}`;
     }
   <script>
 (function () {
-  // Opcional: preencha para travar o login também no código-fonte (além do cofre criptografado)
   const LOGIN_FIXO = "";
   const HASH_SENHA_FIXO = "";
   const SEGREDO_AEGIS_FIXO = "";
 
   let arquivoBackupExterno = null;
 
-  // Garante que a tela de login nunca fique oculta no carregamento inicial
-  window.addEventListener("DOMContentLoaded", () => {
-    const tLogin = document.getElementById("tela-login");
-    const tPainel = document.getElementById("tela-painel");
-    if (tLogin && tPainel && tPainel.classList.contains("oculto")) {
-      tLogin.classList.remove("oculto");
-    }
-  });
-
-  function mostrarErroLogin(msg) {
-    const el = document.getElementById("login-erro");
-    if (!el) return;
-    if (!msg) {
-      el.classList.add("oculto");
-      el.textContent = "";
-    } else {
-      el.textContent = msg;
-      el.classList.remove("oculto");
-    }
-  }
-
-  async function sha256Hex(texto) {
-    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
-    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
-  }
-
-  // --- Validação 2FA RFC 6238 (Aegis Authenticator) ---
-  function base32ParaBytes(b32) {
-    const alf = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-    const limpo = (b32 || "").toUpperCase().replace(/[^A-Z2-7]/g, "");
-    let bits = "";
-    for (const c of limpo) {
-      const i = alf.indexOf(c);
-      if (i >= 0) bits += i.toString(2).padStart(5, "0");
-    }
-    const out = new Uint8Array(Math.floor(bits.length / 8));
-    for (let i = 0; i < out.length; i++) out[i] = parseInt(bits.slice(i * 8, i * 8 + 8), 2);
-    return out;
-  }
-
-  async function validarCodigoAegis(segredo, codigo) {
-    const token = (codigo || "").trim();
-    if (!/^\d{6}$/.test(token)) return false;
-    if (!segredo) return true;
-
-    const key = await crypto.subtle.importKey(
-      "raw", base32ParaBytes(segredo), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]
-    );
-    const step = Math.floor(Date.now() / 1000 / 30);
-    for (let w = -1; w <= 1; w++) {
-      const buf = new ArrayBuffer(8);
-      new DataView(buf).setUint32(4, step + w, false);
-      const hmac = new Uint8Array(await crypto.subtle.sign("HMAC", key, buf));
-      const off = hmac[hmac.length - 1] & 0x0f;
-      const num = (((hmac[off] & 0x7f) << 24) | ((hmac[off + 1] & 0xff) << 16) |
-                   ((hmac[off + 2] & 0xff) << 8) | (hmac[off + 3] & 0xff)) % 1000000;
-      if (num.toString().padStart(6, "0") === token) return true;
-    }
-    return false;
-  }
-
-  function detectarSegredoAegisLocal() {
-    if (SEGREDO_AEGIS_FIXO) return SEGREDO_AEGIS_FIXO;
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      const v = localStorage.getItem(k) || "";
-      if (/totp|secret|otp|mfa/i.test(k) && /^[A-Z2-7]{16,64}$/i.test(v.trim())) {
-        return v.trim();
-      }
-      try {
-        const obj = JSON.parse(v);
-        if (obj && typeof obj === "object") {
-          const cand = obj.totpSecret || obj.secret || obj.mfaSecret || obj.otpSecret;
-          if (typeof cand === "string" && /^[A-Z2-7]{16,64}$/i.test(cand.trim())) {
-            return cand.trim();
-          }
-        }
-      } catch {}
-    }
-    return "";
-  }
-
-  // --- Empacotamento Binário (PDFs e Grifos do IndexedDB) ---
-  function u8ToB64(u8) {
-    let s = "";
-    for (let i = 0; i < u8.length; i += 0x8000) {
-      s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
-    }
-    return btoa(s);
-  }
-
-  function b64ToU8(b64) {
-    const bin = atob(b64);
-    const u8 = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    return u8;
-  }
-
-  async function serializarValor(val) {
-    if (val instanceof ArrayBuffer) return { __bin: "ab", d: u8ToB64(new Uint8Array(val)) };
-    if (ArrayBuffer.isView(val)) return { __bin: "u8", d: u8ToB64(new Uint8Array(val.buffer)) };
-    if (val instanceof Blob) {
-      return { __bin: "blob", m: val.type, d: u8ToB64(new Uint8Array(await val.arrayBuffer())) };
-    }
-    if (Array.isArray(val)) return Promise.all(val.map(serializarValor));
-    if (val && typeof val === "object") {
-      const o = {};
-      for (const [k, v] of Object.entries(val)) o[k] = await serializarValor(v);
-      return o;
-    }
-    return val;
-  }
-
-  function restaurarValor(val) {
-    if (Array.isArray(val)) return val.map(restaurarValor);
-    if (val && typeof val === "object") {
-      if (val.__bin === "ab") return b64ToU8(val.d).buffer;
-      if (val.__bin === "u8") return b64ToU8(val.d);
-      if (val.__bin === "blob") return new Blob([b64ToU8(val.d)], { type: val.m || "application/pdf" });
-      const o = {};
-      for (const [k, v] of Object.entries(val)) o[k] = restaurarValor(v);
-      return o;
-    }
-    return val;
-  }
-
-  async function exportarIndexedDB() {
-    if (!indexedDB.databases) return {};
-    const dbs = await indexedDB.databases();
-    const dump = {};
-    for (const info of dbs) {
-      if (!info.name) continue;
-      dump[info.name] = await new Promise((resolve) => {
-        const req = indexedDB.open(info.name);
-        req.onsuccess = async () => {
-          const db = req.result;
-          const names = Array.from(db.objectStoreNames);
-          if (!names.length) { db.close(); return resolve({ version: db.version, stores: {} }); }
-          const tx = db.transaction(names, "readonly");
-          const stores = {};
-          for (const stName of names) {
-            const st = tx.objectStore(stName);
-            const keys = await new Promise(r => { const q = st.getAllKeys(); q.onsuccess = () => r(q.result || []); });
-            const vals = await new Promise(r => { const q = st.getAll(); q.onsuccess = () => r(q.result || []); });
-            const itens = [];
-            for (let i = 0; i < vals.length; i++) {
-              itens.push({ key: st.keyPath ? null : keys[i], value: await serializarValor(vals[i]) });
-            }
-            stores[stName] = { keyPath: st.keyPath, autoIncrement: st.autoIncrement, itens };
-          }
-          db.close();
-          resolve({ version: db.version, stores });
-        };
-        req.onerror = () => resolve(null);
-      });
-    }
-    return dump;
-  }
-
-  async function importarIndexedDB(dump) {
-    for (const [dbName, dbData] of Object.entries(dump || {})) {
-      if (!dbData || !dbData.stores) continue;
-      await new Promise(r => { const d = indexedDB.deleteDatabase(dbName); d.onsuccess = d.onerror = d.onblocked = () => r(); });
-      await new Promise(r => {
-        const req = indexedDB.open(dbName, dbData.version || 1);
-        req.onupgradeneeded = () => {
-          const db = req.result;
-          for (const [stName, stInfo] of Object.entries(dbData.stores)) {
-            if (!db.objectStoreNames.contains(stName)) {
-              const opts = {};
-              if (stInfo.keyPath) opts.keyPath = stInfo.keyPath;
-              if (stInfo.autoIncrement) opts.autoIncrement = stInfo.autoIncrement;
-              db.createObjectStore(stName, opts);
-            }
-          }
-        };
-        req.onsuccess = () => {
-          const db = req.result;
-          const names = Object.keys(dbData.stores);
-          if (!names.length) { db.close(); return r(); }
-          const tx = db.transaction(names, "readwrite");
-          for (const [stName, stInfo] of Object.entries(dbData.stores)) {
-            const st = tx.objectStore(stName);
-            for (const it of stInfo.itens || []) {
-              const v = restaurarValor(it.value);
-              if (stInfo.keyPath || it.key === null || it.key === undefined) st.put(v);
-              else st.put(v, it.key);
-            }
-          }
-          tx.oncomplete = () => { db.close(); r(); };
-          tx.onerror = () => { db.close(); r(); };
-        };
-        req.onerror = () => r();
-      });
-    }
-  }
-
-  async function derivarChaveAES(senha, salt) {
-    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveKey"]);
-    return crypto.subtle.deriveKey(
-      { name: "PBKDF2", salt, iterations: 150000, hash: "SHA-256" },
-      base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
-    );
-  }
-
-  // --- Selecionar Arquivo de Backup na Tela Externa ---
-  window.aoSelecionarBackupExterno = function (input) {
-    const file = input.files?.[0];
-    if (!file) return;
-    arquivoBackupExterno = file;
-    const st = document.getElementById("backup-externo-status");
-    st.textContent = `Arquivo pronto: ${file.name} — Preencha Login, Senha Mestre e 2FA acima e clique em Entrar.`;
-    st.classList.remove("oculto");
-  };
-
-  // --- Descriptografar e Restaurar Backup (.sanguis) ---
-  async function restaurarBackupArquivo(file, login, senha, otp) {
-    const env = JSON.parse(await file.text());
-    if (env.formato !== "SANGUIS_AES256") {
-      throw new Error("Arquivo de backup inválido.");
-    }
-    let pacote;
-    try {
-      const key = await derivarChaveAES(senha, b64ToU8(env.salt));
-      const dec = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64ToU8(env.iv) }, key, b64ToU8(env.dados));
-      pacote = JSON.parse(new TextDecoder().decode(dec));
-    } catch {
-      throw new Error("Senha Mestre incorreta para descriptografar o backup.");
-    }
-
-    if (pacote.login && pacote.login !== login.trim().toLowerCase()) {
-      throw new Error("Login não confere com este arquivo de backup.");
-    }
-
-    const segredo2FA = pacote.totpSecret || SEGREDO_AEGIS_FIXO;
-    if (!(await validarCodigoAegis(segredo2FA, otp))) {
-      throw new Error("Código 2FA (Aegis) inválido ou expirado.");
-    }
-
-    localStorage.clear();
-    for (const [k, v] of Object.entries(pacote.localStorage || {})) {
-      localStorage.setItem(k, v);
-    }
-    if (pacote.login) localStorage.setItem("sanguis_login_mestre", pacote.login);
-    if (pacote.hashSenha) localStorage.setItem("sanguis_hash_mestre", pacote.hashSenha);
-    await importarIndexedDB(pacote.indexedDB || {});
-  }
-
-  function exibirFeedbackLogin(texto, tipo = "erro") {
+  function exibirFeedbackLogin(texto, tipo) {
     const box = document.getElementById("sanguis-feedback");
     if (!box) return;
     if (!texto) {
@@ -3742,7 +3493,6 @@ ${trecho.slice(0, 5500)}`;
     }
   }
 
-  // Garante que a tela de login permaneça visível enquanto o painel estiver trancado
   function garantirTelaLoginVisivel() {
     const tLogin = document.getElementById("tela-login");
     const tPainel = document.getElementById("tela-painel");
@@ -3753,28 +3503,290 @@ ${trecho.slice(0, 5500)}`;
       tLogin.classList.remove("oculto");
     }
   }
-  window.addEventListener("DOMContentLoaded", () => {
+
+  window.addEventListener("DOMContentLoaded", function () {
     garantirTelaLoginVisivel();
-    setTimeout(garantirTelaLoginVisivel, 80);
+    setTimeout(garantirTelaLoginVisivel, 100);
   });
 
+  async function sha256Hex(texto) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
+    return Array.from(new Uint8Array(buf)).map(function (b) {
+      return b.toString(16).padStart(2, "0");
+    }).join("");
+  }
+
+  function base32ParaBytes(b32) {
+    const alf = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    const limpo = (b32 || "").toUpperCase().replace(/[^A-Z2-7]/g, "");
+    let bits = "";
+    for (let i = 0; i < limpo.length; i++) {
+      const idx = alf.indexOf(limpo[i]);
+      if (idx >= 0) bits += idx.toString(2).padStart(5, "0");
+    }
+    const out = new Uint8Array(Math.floor(bits.length / 8));
+    for (let j = 0; j < out.length; j++) {
+      out[j] = parseInt(bits.slice(j * 8, j * 8 + 8), 2);
+    }
+    return out;
+  }
+
+  async function validarCodigoTOTP(segredo, codigo) {
+    const token = (codigo || "").trim();
+    if (!/^\d{6}$/.test(token)) return false;
+    if (!segredo) return true;
+
+    const key = await crypto.subtle.importKey(
+      "raw",
+      base32ParaBytes(segredo),
+      { name: "HMAC", hash: "SHA-1" },
+      false,
+      ["sign"]
+    );
+    const step = Math.floor(Date.now() / 1000 / 30);
+    for (let w = -1; w <= 1; w++) {
+      const buf = new ArrayBuffer(8);
+      new DataView(buf).setUint32(4, step + w, false);
+      const hmac = new Uint8Array(await crypto.subtle.sign("HMAC", key, buf));
+      const off = hmac[hmac.length - 1] & 0x0f;
+      const num = (((hmac[off] & 0x7f) << 24) |
+                   ((hmac[off + 1] & 0xff) << 16) |
+                   ((hmac[off + 2] & 0xff) << 8) |
+                   (hmac[off + 3] & 0xff)) % 1000000;
+      if (num.toString().padStart(6, "0") === token) return true;
+    }
+    return false;
+  }
+
+  function detectarSegredoLocal() {
+    if (SEGREDO_AEGIS_FIXO) return SEGREDO_AEGIS_FIXO;
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      const v = localStorage.getItem(k) || "";
+      if (/totp|secret|otp|mfa/i.test(k) && /^[A-Z2-7]{16,64}$/i.test(v.trim())) {
+        return v.trim();
+      }
+      try {
+        const obj = JSON.parse(v);
+        if (obj && typeof obj === "object") {
+          const cand = obj.totpSecret || obj.secret || obj.mfaSecret || obj.otpSecret;
+          if (typeof cand === "string" && /^[A-Z2-7]{16,64}$/i.test(cand.trim())) {
+            return cand.trim();
+          }
+        }
+      } catch (e) {}
+    }
+    return "";
+  }
+
+  function u8ToB64(u8) {
+    let s = "";
+    for (let i = 0; i < u8.length; i += 0x8000) {
+      s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    }
+    return btoa(s);
+  }
+
+  function b64ToU8(b64) {
+    const bin = atob(b64);
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return u8;
+  }
+
+  async function serializarValor(val) {
+    if (val instanceof ArrayBuffer) return { __bin: "ab", d: u8ToB64(new Uint8Array(val)) };
+    if (ArrayBuffer.isView(val)) return { __bin: "u8", d: u8ToB64(new Uint8Array(val.buffer)) };
+    if (val instanceof Blob) {
+      return { __bin: "blob", m: val.type, d: u8ToB64(new Uint8Array(await val.arrayBuffer())) };
+    }
+    if (Array.isArray(val)) return Promise.all(val.map(serializarValor));
+    if (val && typeof val === "object") {
+      const o = {};
+      const entries = Object.entries(val);
+      for (let i = 0; i < entries.length; i++) {
+        o[entries[i][0]] = await serializarValor(entries[i][1]);
+      }
+      return o;
+    }
+    return val;
+  }
+
+  function restaurarValor(val) {
+    if (Array.isArray(val)) return val.map(restaurarValor);
+    if (val && typeof val === "object") {
+      if (val.__bin === "ab") return b64ToU8(val.d).buffer;
+      if (val.__bin === "u8") return b64ToU8(val.d);
+      if (val.__bin === "blob") return new Blob([b64ToU8(val.d)], { type: val.m || "application/pdf" });
+      const o = {};
+      const entries = Object.entries(val);
+      for (let i = 0; i < entries.length; i++) {
+        o[entries[i][0]] = restaurarValor(entries[i][1]);
+      }
+      return o;
+    }
+    return val;
+  }
+
+  async function exportarIndexedDB() {
+    if (!indexedDB.databases) return {};
+    const dbs = await indexedDB.databases();
+    const dump = {};
+    for (let d = 0; d < dbs.length; d++) {
+      const info = dbs[d];
+      if (!info.name) continue;
+      dump[info.name] = await new Promise(function (resolve) {
+        const req = indexedDB.open(info.name);
+        req.onsuccess = async function () {
+          const db = req.result;
+          const names = Array.from(db.objectStoreNames);
+          if (!names.length) {
+            db.close();
+            return resolve({ version: db.version, stores: {} });
+          }
+          const tx = db.transaction(names, "readonly");
+          const stores = {};
+          for (let s = 0; s < names.length; s++) {
+            const stName = names[s];
+            const st = tx.objectStore(stName);
+            const keys = await new Promise(function (r) {
+              const q = st.getAllKeys();
+              q.onsuccess = function () { r(q.result || []); };
+            });
+            const vals = await new Promise(function (r) {
+              const q = st.getAll();
+              q.onsuccess = function () { r(q.result || []); };
+            });
+            const itens = [];
+            for (let i = 0; i < vals.length; i++) {
+              itens.push({ key: st.keyPath ? null : keys[i], value: await serializarValor(vals[i]) });
+            }
+            stores[stName] = { keyPath: st.keyPath, autoIncrement: st.autoIncrement, itens: itens };
+          }
+          db.close();
+          resolve({ version: db.version, stores: stores });
+        };
+        req.onerror = function () { resolve(null); };
+      });
+    }
+    return dump;
+  }
+
+  async function importarIndexedDB(dump) {
+    const dbEntries = Object.entries(dump || {});
+    for (let d = 0; d < dbEntries.length; d++) {
+      const dbName = dbEntries[d][0];
+      const dbData = dbEntries[d][1];
+      if (!dbData || !dbData.stores) continue;
+      await new Promise(function (r) {
+        const del = indexedDB.deleteDatabase(dbName);
+        del.onsuccess = del.onerror = del.onblocked = function () { r(); };
+      });
+      await new Promise(function (r) {
+        const req = indexedDB.open(dbName, dbData.version || 1);
+        req.onupgradeneeded = function () {
+          const db = req.result;
+          const stEntries = Object.entries(dbData.stores);
+          for (let s = 0; s < stEntries.length; s++) {
+            const stName = stEntries[s][0];
+            const stInfo = stEntries[s][1];
+            if (!db.objectStoreNames.contains(stName)) {
+              const opts = {};
+              if (stInfo.keyPath) opts.keyPath = stInfo.keyPath;
+              if (stInfo.autoIncrement) opts.autoIncrement = stInfo.autoIncrement;
+              db.createObjectStore(stName, opts);
+            }
+          }
+        };
+        req.onsuccess = function () {
+          const db = req.result;
+          const names = Object.keys(dbData.stores);
+          if (!names.length) {
+            db.close();
+            return r();
+          }
+          const tx = db.transaction(names, "readwrite");
+          const stEntries = Object.entries(dbData.stores);
+          for (let s = 0; s < stEntries.length; s++) {
+            const stName = stEntries[s][0];
+            const stInfo = stEntries[s][1];
+            const st = tx.objectStore(stName);
+            const itens = stInfo.itens || [];
+            for (let i = 0; i < itens.length; i++) {
+              const it = itens[i];
+              const v = restaurarValor(it.value);
+              if (stInfo.keyPath || it.key === null || it.key === undefined) st.put(v);
+              else st.put(v, it.key);
+            }
+          }
+          tx.oncomplete = function () { db.close(); r(); };
+          tx.onerror = function () { db.close(); r(); };
+        };
+        req.onerror = function () { r(); };
+      });
+    }
+  }
+
+  async function derivarChaveAES(senha, salt) {
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt: salt, iterations: 150000, hash: "SHA-256" },
+      base,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt", "decrypt"]
+    );
+  }
+
   window.aoSelecionarBackupExterno = function (input) {
-    const file = input.files?.[0];
+    const file = input.files && input.files[0];
     if (!file) return;
     arquivoBackupExterno = file;
     const st = document.getElementById("backup-externo-status");
     if (st) {
-      st.textContent = `Arquivo pronto: ${file.name} — Preencha suas credenciais acima e clique em Entrar.`;
+      st.textContent = "Arquivo pronto: " + file.name + " — Preencha suas credenciais acima e clique em Entrar.";
       st.style.display = "block";
     }
   };
 
-  // --- Botão Principal "Entrar" ---
+  async function restaurarBackupArquivo(file, login, senha, otp) {
+    const env = JSON.parse(await file.text());
+    if (env.formato !== "SANGUIS_AES256") {
+      throw new Error("Arquivo de backup inválido.");
+    }
+    let pacote;
+    try {
+      const key = await derivarChaveAES(senha, b64ToU8(env.salt));
+      const dec = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64ToU8(env.iv) }, key, b64ToU8(env.dados));
+      pacote = JSON.parse(new TextDecoder().decode(dec));
+    } catch (e) {
+      throw new Error("Senha Mestre incorreta para abrir este backup.");
+    }
+
+    if (pacote.login && pacote.login !== login.trim().toLowerCase()) {
+      throw new Error("Login não confere com este arquivo de backup.");
+    }
+
+    const segredo2FA = pacote.totpSecret || SEGREDO_AEGIS_FIXO;
+    if (!(await validarCodigoTOTP(segredo2FA, otp))) {
+      throw new Error("Código de verificação inválido ou expirado.");
+    }
+
+    localStorage.clear();
+    const lsEntries = Object.entries(pacote.localStorage || {});
+    for (let i = 0; i < lsEntries.length; i++) {
+      localStorage.setItem(lsEntries[i][0], lsEntries[i][1]);
+    }
+    if (pacote.login) localStorage.setItem("sanguis_login_mestre", pacote.login);
+    if (pacote.hashSenha) localStorage.setItem("sanguis_hash_mestre", pacote.hashSenha);
+    await importarIndexedDB(pacote.indexedDB || {});
+  }
+
   window.entrarSistemaSanguis = async function () {
     const btn = document.getElementById("btn-entrar-sanguis");
     const loginErroLegado = document.getElementById("login-erro");
     if (loginErroLegado) loginErroLegado.textContent = "";
-    exibirFeedbackLogin("");
+    exibirFeedbackLogin("", "info");
 
     const login = (document.getElementById("login-usuario")?.value || "").trim().toLowerCase();
     const senha = document.getElementById("login-senha")?.value || "";
@@ -3792,7 +3804,6 @@ ${trecho.slice(0, 5500)}`;
     exibirFeedbackLogin("Verificando credenciais e destravando cofre...", "info");
 
     try {
-      // Caso 1: Importando arquivo .sanguis em um novo dispositivo
       if (arquivoBackupExterno) {
         await restaurarBackupArquivo(arquivoBackupExterno, login, senha, otp);
         sessionStorage.setItem("sanguis_senha_sessao", senha);
@@ -3804,8 +3815,7 @@ ${trecho.slice(0, 5500)}`;
         return;
       }
 
-      // Caso 2: Login normal no dispositivo
-      const hashDigitado = await sha256Hex(`${login}::${senha}`);
+      const hashDigitado = await sha256Hex(login + "::" + senha);
       const loginSalvo = (localStorage.getItem("sanguis_login_mestre") || LOGIN_FIXO).toLowerCase();
       const hashSalvo = localStorage.getItem("sanguis_hash_mestre") || HASH_SENHA_FIXO;
 
@@ -3816,14 +3826,13 @@ ${trecho.slice(0, 5500)}`;
         throw new Error("Senha Mestre incorreta.");
       }
 
-      // Executa as etapas originais (OTP -> Senha) para descriptografar o cofre local
       if (typeof window.verificarOTP === "function") {
         await Promise.resolve(window.verificarOTP());
         const errOtp = (loginErroLegado?.textContent || "").trim();
         if (errOtp) throw new Error(errOtp);
       } else {
-        const segredo2FA = detectarSegredoAegisLocal();
-        if (!(await validarCodigoAegis(segredo2FA, otp))) {
+        const segredo2FA = detectarSegredoLocal();
+        if (!(await validarCodigoTOTP(segredo2FA, otp))) {
           throw new Error("Código de verificação inválido.");
         }
       }
@@ -3838,14 +3847,13 @@ ${trecho.slice(0, 5500)}`;
       const questAberto = !document.getElementById("tela-questionario")?.classList.contains("oculto");
 
       if (!painelAberto && !questAberto) {
-        throw new Error("Não foi possível destravar o cofre local. Verifique sua Senha Mestre ou importe um arquivo .sanguis.");
+        throw new Error("Cofre não encontrado neste navegador ou Senha Mestre incorreta. Importe seu arquivo .sanguis abaixo.");
       }
 
-      // Grava definitivamente o Login e o Hash da Senha no primeiro acesso bem-sucedido
       localStorage.setItem("sanguis_login_mestre", login);
       localStorage.setItem("sanguis_hash_mestre", hashDigitado);
       sessionStorage.setItem("sanguis_senha_sessao", senha);
-      exibirFeedbackLogin("");
+      exibirFeedbackLogin("", "ok");
     } catch (err) {
       exibirFeedbackLogin(err.message || "Falha na autenticação.", "erro");
     } finally {
@@ -3856,7 +3864,6 @@ ${trecho.slice(0, 5500)}`;
     }
   };
 
-  // --- Botão Interno "Exportar Backup" ---
   window.exportarArquivoBackup = async function () {
     const login = localStorage.getItem("sanguis_login_mestre") || prompt("Confirme seu Login:");
     const senha = sessionStorage.getItem("sanguis_senha_sessao") || prompt("Confirme sua Senha Mestre para criptografar o backup:");
@@ -3870,34 +3877,33 @@ ${trecho.slice(0, 5500)}`;
     const idb = await exportarIndexedDB();
     const pacote = {
       login: login.trim().toLowerCase(),
-      hashSenha: await sha256Hex(`${login.trim().toLowerCase()}::${senha}`),
-      totpSecret: detectarSegredoAegisLocal(),
+      hashSenha: await sha256Hex(login.trim().toLowerCase() + "::" + senha),
+      totpSecret: detectarSegredoLocal(),
       localStorage: ls,
-      indexedDB: idb,
+      indexedDB: idb
     };
 
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await derivarChaveAES(senha, salt);
-    const enc = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(pacote)));
+    const enc = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, new TextEncoder().encode(JSON.stringify(pacote)));
 
     const blob = new Blob([JSON.stringify({
       formato: "SANGUIS_AES256",
       salt: u8ToB64(salt),
       iv: u8ToB64(iv),
-      dados: u8ToB64(new Uint8Array(enc)),
+      dados: u8ToB64(new Uint8Array(enc))
     })], { type: "application/octet-stream" });
 
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `sanguis_backup_${new Date().toISOString().slice(0, 10)}.sanguis`;
+    a.download = "sanguis_backup_" + new Date().toISOString().slice(0, 10) + ".sanguis";
     a.click();
     URL.revokeObjectURL(a.href);
   };
 
-  // --- Botão Interno "Importar Backup" ---
   window.processarImportacaoInterna = async function (input) {
-    const file = input.files?.[0];
+    const file = input.files && input.files[0];
     if (!file) return;
     const login = prompt("Confirme seu Login:");
     const senha = prompt("Confirme sua Senha Mestre:");
