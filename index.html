@@ -39,6 +39,7 @@
     @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
     pre { white-space: pre-wrap; font-family: inherit; margin: 0; line-height: 1.55; color: #cbd5e1; max-height: 360px; overflow-y: auto; }
     img.gerada { max-width: 100%; border-radius: 12px; border: 1px solid #334155; margin-top: 12px; }
+    .audio-bar { background: #0d131f; border: 1px solid #1e3a5f; border-radius: 12px; padding: 12px 16px; margin-bottom: 14px; }
   </style>
 </head>
 <body>
@@ -107,6 +108,30 @@
     </header>
 
     <main>
+      <!-- BARRA GLOBAL DE VOZ NEURAL PT-BR -->
+      <div class="audio-bar">
+        <div class="row">
+          <select id="voz-neural" style="max-width:260px; margin:0;">
+            <option value="Charon">🎙️ Charon (Masculina Grave — Narrador)</option>
+            <option value="Puck">🎙️ Puck (Masculina Dinâmica)</option>
+            <option value="Fenrir">🎙️ Fenrir (Masculina Firme / Tática)</option>
+            <option value="Kore">🎙️ Kore (Feminina Clara)</option>
+            <option value="Aoede">🎙️ Aoede (Feminina Audiolivro)</option>
+          </select>
+          <select id="vel-audio" onchange="atualizarVelocidade()" style="max-width:165px; margin:0;">
+            <option value="1">⚡ Velocidade: 1.0x</option>
+            <option value="1.25">⚡ Velocidade: 1.25x</option>
+            <option value="1.5">⚡ Velocidade: 1.5x</option>
+            <option value="2">⚡ Velocidade: 2.0x</option>
+          </select>
+          <button class="btn-sec" onclick="pararAudio()">⏹️ Parar</button>
+          <a id="btn-baixar-audio" class="btn-sec oculto" style="padding:10px 14px; border-radius:8px; text-decoration:none; font-size:0.9rem;" download="sanguis_narracao.wav">⬇️ WAV</a>
+          <span id="audio-status" style="color:#38bdf8; font-size:0.88rem;"></span>
+        </div>
+        <audio id="neural-player" controls class="oculto" style="width:100%; margin-top:10px; height:38px;"></audio>
+      </div>
+
+      <!-- ABA CHAT -->
       <section id="aba-chat">
         <div class="box">
           <div class="row" style="margin-bottom:10px;">
@@ -115,13 +140,6 @@
               <option value="bope">⚔️ Modo BOPE</option>
               <option value="overdrive">⚡ Modo Overdrive</option>
             </select>
-            <select id="vel-audio" style="max-width:170px; margin:0;">
-              <option value="1">🔊 Voz: 1.0x</option>
-              <option value="1.25">🔊 Voz: 1.25x</option>
-              <option value="1.5">🔊 Voz: 1.5x</option>
-              <option value="2">🔊 Voz: 2.0x</option>
-            </select>
-            <button class="btn-sec" onclick="pararAudio()">⏹️ Parar Áudio</button>
           </div>
           <div id="chat-log"></div>
           <textarea id="chat-input" rows="3" placeholder="Digite sua mensagem..." onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();enviarChat();}"></textarea>
@@ -132,6 +150,7 @@
         </div>
       </section>
 
+      <!-- ABA PDF -->
       <section id="aba-pdf" class="oculto">
         <div class="box">
           <div class="row">
@@ -145,7 +164,6 @@
             <button class="btn-sec" onclick="mudarPagina(1)">▶️ Próxima</button>
             <button onclick="falarTexto(textoAtualPDF)">🔊 Ouvir Página</button>
             <button onclick="falarTexto(resumoAtualPDF)">🎧 Ouvir Resumo</button>
-            <button class="btn-sec" onclick="pararAudio()">⏹️ Parar</button>
           </div>
         </div>
         <div class="grid-2">
@@ -160,6 +178,7 @@
         </div>
       </section>
 
+      <!-- ABA IMAGEM -->
       <section id="aba-img" class="oculto">
         <div class="box">
           <textarea id="img-prompt" rows="3" placeholder="Descreva a imagem que deseja criar..."></textarea>
@@ -187,6 +206,7 @@
     let OTP_VALIDADO = false;
     let SESSAO_API_KEY = '';
     let SESSAO_TOTP_SECRET = '';
+    let AUDIO_URL_ATUAL = '';
     let pdfDoc = null, paginaAtual = 1, totalPaginas = 1, textoAtualPDF = '', resumoAtualPDF = '';
 
     const PERSONAS = {
@@ -277,7 +297,6 @@
     }
 
     window.onload = () => {
-      if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
         document.getElementById('tela-setup').classList.remove('oculto');
@@ -479,26 +498,160 @@
       btn.className = 'btn-sec';
       btn.style.marginTop = '8px';
       btn.style.display = 'block';
-      btn.textContent = '🔊 Ouvir Resposta';
+      btn.textContent = '🔊 Ouvir Resposta (Voz Neural PT-BR)';
       btn.onclick = () => falarTexto(resposta);
       respDiv.appendChild(btn);
       log.scrollTop = log.scrollHeight;
     }
 
-    function falarTexto(texto) {
-      if (!texto || !('speechSynthesis' in window)) return;
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(texto);
-      utter.lang = 'pt-BR';
-      const vozes = window.speechSynthesis.getVoices();
-      const vozPT = vozes.find(v => v.lang.toLowerCase().includes('pt-br')) || vozes.find(v => v.lang.toLowerCase().startsWith('pt'));
-      if (vozPT) utter.voice = vozPT;
-      utter.rate = parseFloat(document.getElementById('vel-audio').value);
-      window.speechSynthesis.speak(utter);
+    // --- MOTOR DE VOZ NEURAL GEMINI PT-BR COM RESPIRAÇÃO NATURAL ---
+    function pcmOuWavParaBlob(base64Data, mimeType) {
+      const bin = atob(base64Data);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+
+      if (bytes.length > 4 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) {
+        return new Blob([bytes], { type: 'audio/wav' });
+      }
+
+      let sampleRate = 24000;
+      const rateMatch = (mimeType || '').match(/rate=(\d+)/i);
+      if (rateMatch) sampleRate = parseInt(rateMatch[1], 10);
+
+      const wavBuffer = new ArrayBuffer(44 + bytes.length);
+      const view = new DataView(wavBuffer);
+      const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + bytes.length, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, bytes.length, true);
+      new Uint8Array(wavBuffer, 44).set(bytes);
+
+      return new Blob([wavBuffer], { type: 'audio/wav' });
+    }
+
+    function limparTextoParaNarracao(txt) {
+      return txt
+        .replace(/[*#_`~>]+/g, '')
+        .replace(/https?:\/\/\S+/g, '')
+        .replace(/\n+/g, '. ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 4500);
+    }
+
+    async function falarTexto(texto) {
+      const limpo = limparTextoParaNarracao(texto || '');
+      if (!limpo) return;
+
+      pararAudio();
+      const status = document.getElementById('audio-status');
+      const player = document.getElementById('neural-player');
+      const btnBaixar = document.getElementById('btn-baixar-audio');
+      const voz = document.getElementById('voz-neural').value;
+
+      status.textContent = `🎙️ Sintetizando voz neural PT-BR (${voz})...`;
+
+      const tentativas = [
+        {
+          modelo: 'gemini-3.8-flash-tts',
+          body: {
+            contents: [{
+              role: 'user',
+              parts: [{
+                text: limpo,
+                speechMetadata: {
+                  style: 'Narração fluida em português do Brasil (pt-BR), com respiração natural e audível entre os parágrafos, pausas orgânicas na pontuação, dicção perfeita e cadência envolvente de audiolivro.'
+                }
+              }]
+            }],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                languageCode: 'pt-BR',
+                voiceConfig: { prebuiltVoiceConfig: { voiceName: voz } }
+              }
+            }
+          }
+        },
+        {
+          modelo: 'gemini-3.8-flash-lite-tts',
+          body: {
+            contents: [{
+              role: 'user',
+              parts: [{
+                text: limpo,
+                speechMetadata: {
+                  style: 'Natural Brazilian Portuguese (pt-BR) audiobook narration with realistic breathing and organic pauses.'
+                }
+              }]
+            }],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: { prebuiltVoiceConfig: { voiceName: voz } }
+              }
+            }
+          }
+        }
+      ];
+
+      let ultimoErro = '';
+      for (const t of tentativas) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${t.modelo}:generateContent?key=${SESSAO_API_KEY}`;
+          const r = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(t.body)
+          });
+          const d = await r.json();
+          const part = d.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data);
+          if (r.ok && part) {
+            const blob = pcmOuWavParaBlob(part.inlineData.data, part.inlineData.mimeType);
+            if (AUDIO_URL_ATUAL) URL.revokeObjectURL(AUDIO_URL_ATUAL);
+            AUDIO_URL_ATUAL = URL.createObjectURL(blob);
+
+            player.src = AUDIO_URL_ATUAL;
+            player.classList.remove('oculto');
+            player.playbackRate = parseFloat(document.getElementById('vel-audio').value);
+            btnBaixar.href = AUDIO_URL_ATUAL;
+            btnBaixar.classList.remove('oculto');
+            status.textContent = `✅ Tocando (${voz} — PT-BR)`;
+            await player.play();
+            return;
+          }
+          ultimoErro = d.error?.message || `HTTP ${r.status}`;
+        } catch (e) {
+          ultimoErro = e.message;
+        }
+      }
+
+      status.textContent = '❌ Erro na voz neural: ' + ultimoErro;
+    }
+
+    function atualizarVelocidade() {
+      const player = document.getElementById('neural-player');
+      player.playbackRate = parseFloat(document.getElementById('vel-audio').value);
     }
 
     function pararAudio() {
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      const player = document.getElementById('neural-player');
+      if (player) {
+        player.pause();
+        player.currentTime = 0;
+      }
+      document.getElementById('audio-status').textContent = '';
     }
 
     async function abrirPDFLocal() {
