@@ -1501,20 +1501,58 @@
       document.getElementById('modal-plataformas').classList.add('oculto');
     }
 
-    // --- ENRIQUECIMENTO DE CAPAS REAIS (GOOGLE BOOKS + OPEN LIBRARY) & PREÇOS ---
-    const CAPAS_ISBN_CATALOGO = {
-      'trabalho focado (deep work)': '9781455586691',
-      'a psicologia financeira': '9780857197689',
-      'o investidor inteligente': '9780060555665',
-      'código limpo': '9780132350884'
+    // --- ENRIQUECIMENTO DE CAPAS REAIS (ISBN DIRETO + GOOGLE BOOKS + OPEN LIBRARY + WIKIPEDIA) ---
+    const CAPAS_VERIFICADAS = {
+      'as 48 leis do poder': 'https://covers.openlibrary.org/b/isbn/9780140280197-M.jpg?default=false',
+      'o príncipe': 'https://covers.openlibrary.org/b/isbn/9780140449150-M.jpg?default=false',
+      'a arte da guerra': 'https://covers.openlibrary.org/b/isbn/9781590302255-M.jpg?default=false',
+      'negocie como se sua vida dependesse disso': 'https://covers.openlibrary.org/b/isbn/9780062872302-M.jpg?default=false',
+      'as 33 estratégias de guerra': 'https://covers.openlibrary.org/b/isbn/9780143112785-M.jpg?default=false',
+      'como fazer amigos e influenciar pessoas': 'https://covers.openlibrary.org/b/isbn/9780671027032-M.jpg?default=false',
+      'estratégia competitiva': 'https://covers.openlibrary.org/b/isbn/9780029253601-M.jpg?default=false',
+      'estratégia boa, estratégia ruim': 'https://covers.openlibrary.org/b/isbn/9780307886231-M.jpg?default=false',
+      'as armas da persuasão': 'https://covers.openlibrary.org/b/isbn/9780061241895-M.jpg?default=false',
+      'as armas da persuasão 2.0': 'https://covers.openlibrary.org/b/isbn/9780061241895-M.jpg?default=false',
+      'pré-suasão': 'https://covers.openlibrary.org/b/isbn/9781501109799-M.jpg?default=false',
+      'rápido e devagar': 'https://covers.openlibrary.org/b/isbn/9780374533557-M.jpg?default=false',
+      'o que todo corpo fala': 'https://covers.openlibrary.org/b/isbn/9780063069275-M.jpg?default=false',
+      'manual de persuasão do fbi': 'https://covers.openlibrary.org/b/isbn/9781476754482-M.jpg?default=false',
+      'inteligência emocional': 'https://covers.openlibrary.org/b/isbn/9780553383713-M.jpg?default=false',
+      'código limpo': 'https://covers.openlibrary.org/b/isbn/9780132350884-M.jpg?default=false',
+      'o programador pragmático': 'https://covers.openlibrary.org/b/olid/OL7408140M-M.jpg?default=false',
+      'projeto de máquinas': 'https://covers.openlibrary.org/b/isbn/9780133356717-M.jpg?default=false',
+      'automação industrial e controle': 'https://covers.openlibrary.org/b/isbn/9780073510880-M.jpg?default=false',
+      'inteligência artificial': 'https://covers.openlibrary.org/b/isbn/9780136042594-M.jpg?default=false',
+      'arquitetura limpa': 'https://covers.openlibrary.org/b/isbn/9780134494166-M.jpg?default=false',
+      'hábitos atômicos': 'https://covers.openlibrary.org/b/isbn/9780735211292-M.jpg?default=false',
+      'meditações': 'https://covers.openlibrary.org/b/isbn/9780812968255-M.jpg?default=false',
+      'antifrágil': 'https://covers.openlibrary.org/b/isbn/9780812979688-M.jpg?default=false',
+      'trabalho focado': 'https://covers.openlibrary.org/b/isbn/9781455586691-M.jpg?default=false',
+      'o ego é seu inimigo': 'https://covers.openlibrary.org/b/isbn/9781591847816-M.jpg?default=false',
+      'sobre a brevidade da vida': 'https://covers.openlibrary.org/b/isbn/9780140449327-M.jpg?default=false',
+      'a psicologia financeira': 'https://covers.openlibrary.org/b/isbn/9781804091609-M.jpg?default=false',
+      'o investidor inteligente': 'https://covers.openlibrary.org/b/olid/OL7278541M-M.jpg?default=false',
+      'o homem mais rico da babilônia': 'https://covers.openlibrary.org/b/isbn/9780451205360-M.jpg?default=false',
+      'princípios': 'https://covers.openlibrary.org/b/isbn/9781501124020-M.jpg?default=false',
+      'pai rico, pai pobre': 'https://covers.openlibrary.org/b/isbn/9781612680170-M.jpg?default=false'
     };
+
+    function normalizarChaveLivro(titulo) {
+      return (titulo || '').toLowerCase().split(':')[0].replace(/\([^)]*\)/g, '').trim();
+    }
+
+    function obterCapaDireta(titulo) {
+      const exata = (titulo || '').toLowerCase().trim();
+      const base = normalizarChaveLivro(titulo);
+      return CAPAS_VERIFICADAS[exata] || CAPAS_VERIFICADAS[base] || '';
+    }
 
     function testarImagemCarrega(url) {
       return new Promise(resolve => {
         if (!url) return resolve(false);
         const img = new Image();
         img.referrerPolicy = 'no-referrer';
-        img.onload = () => resolve(img.naturalWidth > 20 && img.naturalHeight > 20);
+        img.onload = () => resolve(img.naturalWidth > 25 && img.naturalHeight > 25);
         img.onerror = () => resolve(false);
         img.src = url;
       });
@@ -1523,6 +1561,14 @@
     async function buscarMetadadosGoogleBooks(titulo, autor = '') {
       const chave = titulo.toLowerCase();
       const cached = META_LIVROS_CACHE[chave];
+      const direta = obterCapaDireta(titulo);
+
+      if (direta) {
+        const metaDireta = { ...(cached || {}), capa: direta, ts: Date.now() };
+        META_LIVROS_CACHE[chave] = metaDireta;
+        return metaDireta;
+      }
+
       if (cached && cached.capa && cached.ts > Date.now() - 14 * 86400000) {
         return cached;
       }
@@ -1534,23 +1580,13 @@
       let sinopse = cached?.sinopse || '';
       let paginas = cached?.paginas || 0;
 
-      // 1. Consulta direta por ISBN na CDN da Open Library (sem limite de taxa)
-      const isbnDireto = CAPAS_ISBN_CATALOGO[chave];
-      if (isbnDireto) {
-        const urlIsbn = `https://covers.openlibrary.org/b/isbn/${isbnDireto}-M.jpg?default=false`;
-        if (await testarImagemCarrega(urlIsbn)) {
-          capa = urlIsbn;
-        }
-      }
-
-      // 2. Consulta Google Books e Open Library (busca geral q= sem parênteses)
       try {
         const q = encodeURIComponent(`${tituloBase} ${autor}`.trim());
-        const [resGB, resOL] = await Promise.allSettled([
-          fetch(`https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=4&country=BR`).then(r => r.ok ? r.json() : null),
-          !capa
-            ? fetch(`https://openlibrary.org/search.json?q=${q}&limit=3&fields=cover_i`).then(r => r.ok ? r.json() : null)
-            : Promise.resolve(null)
+        const keyParam = (typeof SESSAO_API_KEY === 'string' && SESSAO_API_KEY) ? `&key=${encodeURIComponent(SESSAO_API_KEY)}` : '';
+        const [resGB, resOL, resWiki] = await Promise.allSettled([
+          fetch(`https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=4&country=BR${keyParam}`).then(r => r.ok ? r.json() : null),
+          fetch(`https://openlibrary.org/search.json?q=${q}&limit=3&fields=cover_i`).then(r => r.ok ? r.json() : null),
+          fetch(`https://pt.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(tituloBase)}`).then(r => r.ok ? r.json() : null)
         ]);
 
         if (resGB.status === 'fulfilled' && resGB.value?.items) {
@@ -1576,19 +1612,17 @@
         if (!capa && resOL.status === 'fulfilled' && resOL.value?.docs) {
           const docComCapa = resOL.value.docs.find(doc => doc.cover_i);
           if (docComCapa?.cover_i) {
-            capa = `https://covers.openlibrary.org/b/id/${docComCapa.cover_i}-M.jpg`;
+            const candOL = `https://covers.openlibrary.org/b/id/${docComCapa.cover_i}-M.jpg?default=false`;
+            if (await testarImagemCarrega(candOL)) capa = candOL;
           }
+        }
+
+        if (!capa && resWiki.status === 'fulfilled' && resWiki.value?.thumbnail?.source) {
+          capa = resWiki.value.thumbnail.source;
         }
       } catch {}
 
-      const meta = {
-        capa,
-        precoLive,
-        buyLink,
-        sinopse,
-        paginas,
-        ts: Date.now()
-      };
+      const meta = { capa, precoLive, buyLink, sinopse, paginas, ts: Date.now() };
       META_LIVROS_CACHE[chave] = meta;
       localStorage.setItem(COVERS_CACHE_KEY, JSON.stringify(META_LIVROS_CACHE));
       return meta;
@@ -1596,7 +1630,7 @@
 
     function criarCardCatalogoExterno(item, badgeTexto = 'CATÁLOGO', badgeClasse = 'crimson') {
       const meta = META_LIVROS_CACHE[item.titulo.toLowerCase()] || {};
-      const capa = item.capa || meta.capa || '';
+      const capa = item.capa || meta.capa || obterCapaDireta(item.titulo) || '';
       const precoExibir = meta.precoLive || item.preco || 'Ver Valores';
       const payload = encodeURIComponent(JSON.stringify({ ...item, capa }));
       const q = encodeURIComponent(`${item.titulo} ${item.autor || ''}`.trim());
@@ -1608,7 +1642,7 @@
       card.innerHTML = `
         <div class="poster-cover" onclick="abrirModalPlataformas('${payload}')">
           ${capa
-            ? `<img src="${capa}" alt="${escapeHtml(item.titulo)}" loading="lazy">`
+            ? `<img src="${capa}" alt="${escapeHtml(item.titulo)}" referrerpolicy="no-referrer" decoding="async" onerror="this.outerHTML='<div class=\\'poster-fallback\\'><span style=\\'font-size:0.66rem;color:var(--crimson-bright);font-weight:800;letter-spacing:1px;\\'>SANGUIS EDITION</span><strong style=\\'font-family:Cinzel,serif;font-size:0.95rem;color:#fff;line-height:1.3;\\'>${escapeHtml(item.titulo).replace(/'/g, '')}</strong><span style=\\'font-size:0.74rem;color:var(--text-secondary);\\'>${escapeHtml(item.autor || '').replace(/'/g, '')}</span></div>'">`
             : `<div class="poster-fallback">
                  <span style="font-size:0.66rem; color:var(--crimson-bright); font-weight:800; letter-spacing:1px;">SANGUIS EDITION</span>
                  <strong style="font-family:'Cinzel',serif; font-size:0.95rem; color:#fff; line-height:1.3;">${escapeHtml(item.titulo)}</strong>
@@ -1662,7 +1696,7 @@
 
         const rowEl = document.getElementById(rowId);
         for (const livro of cat.livros) {
-          const itemComCat = { ...livro, categoria: cat.titulo };
+          const itemComCat = { ...livro, categoria: cat.titulo, capa: obterCapaDireta(livro.titulo) };
           rowEl.appendChild(criarCardCatalogoExterno(itemComCat, cat.titulo.split('&')[0].trim(), 'crimson'));
         }
       }
@@ -1675,7 +1709,7 @@
       for (const cat of CATALOGO_ASSUNTOS) {
         for (const l of cat.livros) todos.push({ ...l, categoria: cat.titulo });
       }
-      const pendentes = todos.filter(it => !META_LIVROS_CACHE[it.titulo.toLowerCase()]?.capa);
+      const pendentes = todos.filter(it => !obterCapaDireta(it.titulo) && !META_LIVROS_CACHE[it.titulo.toLowerCase()]?.capa);
 
       for (let i = 0; i < pendentes.length; i += 3) {
         const lote = pendentes.slice(i, i + 3);
@@ -1705,13 +1739,13 @@
             }
           }
         }));
-        await new Promise(r => setTimeout(r, 250));
+        await new Promise(r => setTimeout(r, 200));
       }
     }
 
     function atualizarHeroShowcase(item) {
       const meta = META_LIVROS_CACHE[item.titulo.toLowerCase()] || {};
-      const capa = item.capa || meta.capa || '';
+      const capa = item.capa || meta.capa || obterCapaDireta(item.titulo) || '';
       const preco = meta.precoLive || item.preco || 'Consultar';
       const payload = encodeURIComponent(JSON.stringify({ ...item, capa }));
 
@@ -1724,7 +1758,7 @@
 
       const coverWrap = document.getElementById('hero-cover-wrap');
       coverWrap.innerHTML = capa
-        ? `<img src="${capa}" alt="${escapeHtml(item.titulo)}">`
+        ? `<img src="${capa}" alt="${escapeHtml(item.titulo)}" referrerpolicy="no-referrer">`
         : `<div class="poster-fallback" style="height:100%;"><span style="font-size:0.65rem;color:var(--crimson-bright);font-weight:800;">SANGUIS</span><strong style="font-family:'Cinzel',serif;font-size:0.95rem;color:#fff;">${escapeHtml(item.titulo)}</strong><span style="font-size:0.72rem;color:#9CA3AF;">${escapeHtml(item.autor || '')}</span></div>`;
 
       const actions = document.getElementById('hero-actions');
@@ -1740,14 +1774,6 @@
         `;
       }
     }
-    
-    function filtrarCatalogoAoDigitar(texto) {
-      const q = (texto || '').toLowerCase().trim();
-      document.querySelectorAll('.book-poster').forEach(card => {
-        const match = !q || card.textContent.toLowerCase().includes(q);
-        card.style.display = match ? '' : 'none';
-      });
-    }
 
     async function buscarLivrosWeb() {
       const termo = document.getElementById('global-book-search').value.trim();
@@ -1761,7 +1787,8 @@
       row.innerHTML = '<div style="color:var(--text-secondary); padding:14px;">Consultando catálogos e preços...</div>';
 
       try {
-        const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(termo)}&maxResults=12&country=BR`);
+        const keyParam = (typeof SESSAO_API_KEY === 'string' && SESSAO_API_KEY) ? `&key=${encodeURIComponent(SESSAO_API_KEY)}` : '';
+        const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(termo)}&maxResults=12&country=BR${keyParam}`);
         const d = await r.json();
         const items = d.items || [];
         row.innerHTML = '';
@@ -1775,7 +1802,7 @@
         for (const it of items) {
           const v = it.volumeInfo || {};
           const s = it.saleInfo || {};
-          let capa = v.imageLinks?.thumbnail || v.imageLinks?.smallThumbnail || '';
+          let capa = v.imageLinks?.thumbnail || v.imageLinks?.smallThumbnail || obterCapaDireta(v.title || '');
           if (capa) capa = capa.replace(/^http:\/\//i, 'https://').replace('&edge=curl', '');
           const precoLive = s.retailPrice?.amount
             ? `R$ ${Number(s.retailPrice.amount).toFixed(2).replace('.', ',')}`
