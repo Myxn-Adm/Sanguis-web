@@ -1205,15 +1205,16 @@
     const STORAGE_KEY = 'sanguis_vault_v3';
     const CLOUD_VAULT = {
       binId: "6b18690c75de94618d4ca6ce",
-      accessKey: "COLE_SUA_ACCESS_KEY_AQUI",
+      accessKey: "$2a$10$1YHJFFWKVgo2tXAp1qj6X.y9J0rJ8CE7YcYScqrVXolYaSWAwVH.G",
       url: "https://api.jsonbin.io/v3/b"
     };
 
     const _setItemOriginal = localStorage.setItem.bind(localStorage);
+    window.ULTIMO_ERRO_NUVEM = "";
 
-    async function enviarCofreParaNuvem() {
+    window.enviarCofreParaNuvem = async function () {
       const cofre = localStorage.getItem(STORAGE_KEY);
-      if (!CLOUD_VAULT.accessKey || CLOUD_VAULT.accessKey === "$10$1YHJFFWKVgo2tXAp1qj6X.y9J0rJ8CE7YcYScqrVXolYaSWAwVH.G" || !cofre) return;
+      if (!CLOUD_VAULT.accessKey || CLOUD_VAULT.accessKey === "COLE_SUA_ACCESS_KEY_AQUI" || !cofre) return;
       const agora = Date.now();
       _setItemOriginal("sanguis_vault_ts", String(agora));
       try {
@@ -1233,15 +1234,23 @@
       } catch (e) {
         console.warn("Erro ao enviar cofre:", e);
       }
-    }
+    };
 
-    async function baixarCofreDaNuvem() {
-      if (!CLOUD_VAULT.accessKey || CLOUD_VAULT.accessKey === "COLE_SUA_ACCESS_KEY_AQUI") return;
+    window.baixarCofreDaNuvem = async function () {
+      window.ULTIMO_ERRO_NUVEM = "";
+      if (!CLOUD_VAULT.accessKey || CLOUD_VAULT.accessKey === "COLE_SUA_ACCESS_KEY_AQUI") {
+        window.ULTIMO_ERRO_NUVEM = "Access Key não configurada no index.html.";
+        return;
+      }
       try {
         const res = await fetch(`${CLOUD_VAULT.url}/${CLOUD_VAULT.binId}/latest`, {
+          cache: "no-store",
           headers: { "X-Access-Key": CLOUD_VAULT.accessKey }
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          window.ULTIMO_ERRO_NUVEM = `Erro na nuvem (HTTP ${res.status}). Verifique a Access Key.`;
+          return;
+        }
         const data = await res.json();
         const rec = data?.record || {};
         const remoto = rec.sanguis_vault_v3;
@@ -1254,21 +1263,23 @@
           if (rec.sanguis_hash_mestre) _setItemOriginal("sanguis_hash_mestre", rec.sanguis_hash_mestre);
           _setItemOriginal("sanguis_vault_ts", String(remoteTime));
         } else if (!remoto && localStorage.getItem(STORAGE_KEY)) {
-          await enviarCofreParaNuvem();
+          await window.enviarCofreParaNuvem();
+        } else if (!remoto) {
+          window.ULTIMO_ERRO_NUVEM = "Cofre vazio na nuvem. Entre pelo PC primeiro para sincronizar.";
         }
       } catch (e) {
-        console.warn("Erro ao baixar cofre:", e);
+        window.ULTIMO_ERRO_NUVEM = "Conexão bloqueada. Desative o Escudo do Brave (ícone do leão) para este site.";
       }
-    }
+    };
 
     localStorage.setItem = function (chave, valor) {
       _setItemOriginal(chave, valor);
       if (chave === STORAGE_KEY || chave === "sanguis_hash_mestre") {
-        enviarCofreParaNuvem();
+        window.enviarCofreParaNuvem();
       }
     };
 
-    baixarCofreDaNuvem();
+    window.baixarCofreDaNuvem();
     const PROFILE_KEY = 'sanguis_reader_profile_v1';
     const RECS_KEY = 'sanguis_recs_cache_v2';
     const COVERS_CACHE_KEY = 'sanguis_gbooks_meta_v1';
@@ -3857,7 +3868,7 @@ ${trecho.slice(0, 5500)}`;
     exibirFeedbackLogin("", "info");
 
     const login = (document.getElementById("login-usuario")?.value || "").trim().toLowerCase();
-    const senha = document.getElementById("login-senha")?.value || "";
+    const senha = (document.getElementById("login-senha")?.value || "").trim();
     const otp = (document.getElementById("login-otp")?.value || "").trim();
 
     if (!login || !senha || !/^\d{6}$/.test(otp)) {
@@ -3869,7 +3880,7 @@ ${trecho.slice(0, 5500)}`;
       btn.disabled = true;
       btn.textContent = "Autenticando...";
     }
-    exibirFeedbackLogin("Verificando credenciais e destravando cofre...", "info");
+    exibirFeedbackLogin("Sincronizando e verificando credenciais...", "info");
 
     try {
       if (arquivoBackupExterno) {
@@ -3880,7 +3891,17 @@ ${trecho.slice(0, 5500)}`;
         if (typeof window.verificarSenha === "function") await Promise.resolve(window.verificarSenha());
         document.getElementById("tela-login")?.classList.add("oculto");
         document.getElementById("tela-painel")?.classList.remove("oculto");
+        if (typeof window.enviarCofreParaNuvem === "function") await window.enviarCofreParaNuvem();
         return;
+      }
+
+      if (!localStorage.getItem("sanguis_vault_v3")) {
+        if (typeof window.baixarCofreDaNuvem === "function") {
+          await window.baixarCofreDaNuvem();
+        }
+        if (!localStorage.getItem("sanguis_vault_v3")) {
+          throw new Error(window.ULTIMO_ERRO_NUVEM || "Cofre não encontrado na nuvem nem neste aparelho.");
+        }
       }
 
       const hashDigitado = await sha256Hex(login + "::" + senha);
@@ -3892,10 +3913,6 @@ ${trecho.slice(0, 5500)}`;
       }
       if (hashSalvo && hashDigitado !== hashSalvo) {
         throw new Error("Senha Mestre incorreta.");
-      }
-
-      if (!localStorage.getItem("sanguis_vault_v3")) {
-        throw new Error("Nenhum cofre encontrado neste navegador. Clique em 'Restaurar Backup (.sanguis)' abaixo para carregar seus dados.");
       }
 
       if (typeof window.verificarOTP === "function") {
@@ -3919,12 +3936,15 @@ ${trecho.slice(0, 5500)}`;
       const questAberto = !document.getElementById("tela-questionario")?.classList.contains("oculto");
 
       if (!painelAberto && !questAberto) {
-        throw new Error("Cofre não encontrado neste navegador ou Senha Mestre incorreta. Importe seu arquivo .sanguis abaixo.");
+        throw new Error("Senha Mestre incorreta ou cofre corrompido.");
       }
 
       localStorage.setItem("sanguis_login_mestre", login);
       localStorage.setItem("sanguis_hash_mestre", hashDigitado);
       sessionStorage.setItem("sanguis_senha_sessao", senha);
+      if (typeof window.enviarCofreParaNuvem === "function") {
+        await window.enviarCofreParaNuvem();
+      }
       exibirFeedbackLogin("", "ok");
     } catch (err) {
       exibirFeedbackLogin(err.message || "Falha na autenticação.", "erro");
