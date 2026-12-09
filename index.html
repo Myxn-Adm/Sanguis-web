@@ -1341,92 +1341,156 @@
       if (inp) inp.type = inp.type === 'password' ? 'text' : 'password';
     }
 
-    function b64ParaBytesCofre(b64) {
-      const bin = atob(b64);
-      const out = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-      return out;
-    }
-
-    function base32ParaBytesCofre(b32) {
-      const alf = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-      const limpo = (b32 || '').toUpperCase().replace(/[^A-Z2-7]/g, '');
-      let bits = '';
-      for (let i = 0; i < limpo.length; i++) {
-        const idx = alf.indexOf(limpo[i]);
-        if (idx >= 0) bits += idx.toString(2).padStart(5, '0');
+    function paraBytesCofre(valor) {
+      if (!valor) throw new Error('Campo criptográfico ausente no cofre.');
+      if (valor instanceof Uint8Array) return valor;
+      if (Array.isArray(valor)) return new Uint8Array(valor);
+      if (typeof valor === 'object') {
+        const vals = Object.values(valor);
+        if (vals.length > 0 && typeof vals[0] === 'number') return new Uint8Array(vals);
       }
-      const out = new Uint8Array(Math.floor(bits.length / 8));
-      for (let j = 0; j < out.length; j++) out[j] = parseInt(bits.slice(j * 8, j * 8 + 8), 2);
-      return out;
-    }
-
-    async function validarTotpCofre(segredo, codigo) {
-      const token = (codigo || '').trim();
-      if (!/^\d{6}$/.test(token)) return false;
-      if (!segredo) return true;
-      const key = await crypto.subtle.importKey('raw', base32ParaBytesCofre(segredo), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
-      const step = Math.floor(Date.now() / 1000 / 30);
-      for (let w = -1; w <= 1; w++) {
-        const buf = new ArrayBuffer(8);
-        new DataView(buf).setUint32(4, step + w, false);
-        const hmac = new Uint8Array(await crypto.subtle.sign('HMAC', key, buf));
-        const off = hmac[hmac.length - 1] & 0x0f;
-        const num = (((hmac[off] & 0x7f) << 24) | ((hmac[off + 1] & 0xff) << 16) | ((hmac[off + 2] & 0xff) << 8) | (hmac[off + 3] & 0xff)) % 1000000;
-        if (num.toString().padStart(6, '0') === token) return true;
-      }
-      return false;
-    }
-
-    async function tentarDecifrarCofre(raw, senha) {
-      const salt = b64ParaBytesCofre(raw.salt);
-      const iv = b64ParaBytesCofre(raw.iv);
-      const ctB64 = raw.cipher || raw.dados || raw.ct || raw.ciphertext || raw.data;
-      if (!ctB64) throw new Error('Estrutura de cofre inválida.');
-      const ct = b64ParaBytesCofre(ctB64);
-
-      const baseKey = await crypto.subtle.importKey('raw', new TextEncoder().encode(senha), 'PBKDF2', false, ['deriveKey']);
-      for (const iter of [100000, 150000]) {
+      if (typeof valor === 'string') {
+        const limpo = valor.trim();
+        if (/^\[[\d\s,]+\]$/.test(limpo)) {
+          return new Uint8Array(JSON.parse(limpo));
+        }
+        if (/^\d{1,3}(\s*,\s*\d{1,3}){7,}$/.test(limpo)) {
+          return new Uint8Array(limpo.split(',').map(n => parseInt(n.trim(), 10)));
+        }
+        const semEspaco = limpo.replace(/\s+/g, '');
+        if (/^[0-9a-fA-F]+$/.test(semEspaco) && semEspaco.length % 2 === 0 && semEspaco.length >= 16) {
+          const hexOut = new Uint8Array(semEspaco.length / 2);
+          for (let i = 0; i < semEspaco.length; i += 2) {
+            hexOut[i / 2] = parseInt(semEspaco.slice(i, i + 2), 16);
+          }
+          return hexOut;
+        }
+        let b64 = semEspaco.replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4 !== 0) b64 += '=';
         try {
-          const aesKey = await crypto.subtle.deriveKey(
-            { name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' },
-            baseKey,
-            { name: 'AES-GCM', length: 256 },
-            false,
-            ['decrypt']
-          );
-          const dec = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, ct);
-          return JSON.parse(new TextDecoder().decode(dec));
-        } catch {}
+          const bin = atob(b64);
+          const out = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+          return out;
+        } catch {
+          throw new Error('Cofre local corrompido. Use "Restaurar Backup (.sanguis)" abaixo.');
+        }
       }
-      throw new Error('Senha Mestre incorreta ou cofre corrompido.');
+      throw new Error('Formato de cofre não reconhecido.');
     }
 
-    async function desbloquearCofreComCredenciais() {
-      const errBox = document.getElementById('login-erro');
-      if (errBox) errBox.textContent = '';
+ function base32ParaBytesCofre(b32) {
+   const alf = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+   const limpo = (b32 || '').toUpperCase().replace(/[^A-Z2-7]/g, '');
+   let bits = '';
+   for (let i = 0; i < limpo.length; i++) {
+     const idx = alf.indexOf(limpo[i]);
+     if (idx >= 0) bits += idx.toString(2).padStart(5, '0');
+   }
+   const out = new Uint8Array(Math.floor(bits.length / 8));
+   for (let j = 0; j < out.length; j++) out[j] = parseInt(bits.slice(j * 8, j * 8 + 8), 2);
+   return out;
+ }
 
-      const senha = (document.getElementById('login-senha')?.value || '').trim();
-      const otp = (document.getElementById('login-otp')?.value || '').trim();
+ async function validarTotpCofre(segredo, codigo) {
+   const token = (codigo || '').trim();
+   if (!/^\d{6}$/.test(token)) return false;
+   if (!segredo) return true;
+   const key = await crypto.subtle.importKey('raw', base32ParaBytesCofre(segredo), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+   const step = Math.floor(Date.now() / 1000 / 30);
+   for (let w = -1; w <= 1; w++) {
+     const buf = new ArrayBuffer(8);
+     new DataView(buf).setUint32(4, step + w, false);
+     const hmac = new Uint8Array(await crypto.subtle.sign('HMAC', key, buf));
+     const off = hmac[hmac.length - 1] & 0x0f;
+     const num = (((hmac[off] & 0x7f) << 24) | ((hmac[off + 1] & 0xff) << 16) | ((hmac[off + 2] & 0xff) << 8) | (hmac[off + 3] & 0xff)) % 1000000;
+     if (num.toString().padStart(6, '0') === token) return true;
+   }
+   return false;
+ }
 
-      if (!senha) {
-        if (errBox) errBox.textContent = 'Digite a Senha Mestre.';
-        return false;
-      }
+ async function tentarDecifrarCofre(raw, senha, login = '') {
+   if (!raw) throw new Error('Cofre vazio.');
+   if (typeof raw === 'object' && (raw.apiKey || raw.key || raw.geminiKey || raw.totpSecret)) {
+     return raw;
+   }
 
-      const rawStr = localStorage.getItem(STORAGE_KEY);
-      if (!rawStr) {
-        if (errBox) errBox.textContent = window.ULTIMO_ERRO_NUVEM || 'Cofre não encontrado neste dispositivo.';
-        return false;
-      }
+   let salt, iv, ct;
+   if (typeof raw === 'string') {
+     const completo = paraBytesCofre(raw);
+     salt = completo.slice(0, 16);
+     iv = completo.slice(16, 28);
+     ct = completo.slice(28);
+   } else {
+     const rawSalt = raw.salt ?? raw.s;
+     const rawIv = raw.iv ?? raw.nonce ?? raw.i;
+     const rawCt = raw.cipher ?? raw.dados ?? raw.ct ?? raw.ciphertext ?? raw.data ?? raw.encrypted ?? raw.payload ?? raw.enc ?? raw.c;
+     if (!rawSalt || !rawIv || !rawCt) {
+       throw new Error('Campos do cofre incompatíveis: ' + Object.keys(raw).join(', '));
+     }
+     salt = paraBytesCofre(rawSalt);
+     iv = paraBytesCofre(rawIv);
+     ct = paraBytesCofre(rawCt);
+   }
 
-      let vault;
-      try {
-        vault = await tentarDecifrarCofre(JSON.parse(rawStr), senha);
-      } catch (e) {
-        if (errBox) errBox.textContent = e.message || 'Senha Mestre incorreta ou cofre corrompido.';
-        return false;
-      }
+   const segredosSenha = [senha];
+   if (login) {
+     segredosSenha.push(login + '::' + senha, login + ':' + senha);
+   }
+   const iteracoes = [...new Set([raw.iterations, raw.iter, 100000, 150000, 200000, 10000].filter(Boolean))];
+
+   for (const seg of segredosSenha) {
+     const baseKey = await crypto.subtle.importKey('raw', new TextEncoder().encode(seg), 'PBKDF2', false, ['deriveKey']);
+     for (const iter of iteracoes) {
+       try {
+         const aesKey = await crypto.subtle.deriveKey(
+           { name: 'PBKDF2', salt, iterations: Number(iter), hash: 'SHA-256' },
+           baseKey,
+           { name: 'AES-GCM', length: 256 },
+           false,
+           ['decrypt']
+         );
+         const dec = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, ct);
+         return JSON.parse(new TextDecoder().decode(dec));
+       } catch {}
+     }
+   }
+   throw new Error('Senha Mestre incorreta ou cofre corrompido.');
+ }
+
+ async function desbloquearCofreComCredenciais() {
+   const errBox = document.getElementById('login-erro');
+   if (errBox) errBox.textContent = '';
+
+   const login = (document.getElementById('login-usuario')?.value || '').trim().toLowerCase();
+   const senha = (document.getElementById('login-senha')?.value || '').trim();
+   const otp = (document.getElementById('login-otp')?.value || '').trim();
+
+   if (!senha) {
+     if (errBox) errBox.textContent = 'Digite a Senha Mestre.';
+     return false;
+   }
+
+   const rawStr = localStorage.getItem(STORAGE_KEY);
+   if (!rawStr) {
+     if (errBox) errBox.textContent = window.ULTIMO_ERRO_NUVEM || 'Cofre não encontrado neste dispositivo.';
+     return false;
+   }
+
+   let vault;
+   try {
+     let parsedRaw = JSON.parse(rawStr);
+     while (typeof parsedRaw === 'string') parsedRaw = JSON.parse(parsedRaw);
+     if (parsedRaw && typeof parsedRaw === 'object' && parsedRaw.sanguis_vault_v3) {
+       parsedRaw = typeof parsedRaw.sanguis_vault_v3 === 'string'
+         ? JSON.parse(parsedRaw.sanguis_vault_v3)
+         : parsedRaw.sanguis_vault_v3;
+     }
+     vault = await tentarDecifrarCofre(parsedRaw, senha, login);
+   } catch (e) {
+     if (errBox) errBox.textContent = e.message || 'Senha Mestre incorreta ou cofre corrompido.';
+     return false;
+   }
 
       const segredo = vault.totpSecret || vault.secret || vault.otpSecret || vault.mfaSecret || '';
       if (segredo) {
@@ -1996,8 +2060,8 @@
         .map(k => k.trim())
         .filter(k => k.length > 20)
         .map(k => (k.startsWith('AIza') || k.startsWith('AQ.')) ? k : prefixo + k);
-      if (doCodigo.length > 0) return [...new Set(doCodigo)];
-      return SESSAO_API_KEY ? [SESSAO_API_KEY] : [];
+      const fila = SESSAO_API_KEY ? [SESSAO_API_KEY, ...doCodigo] : doCodigo;
+      return [...new Set(fila)];
     }
 
     function abrirAudioCacheDB() {
@@ -2505,7 +2569,7 @@ Responda SOMENTE com um array JSON válido neste formato:
 
     // --- CONSULTOR IA ---
     async function chamarGemini(prompt, sistema = PERSONAS.normal) {
-      const modelos = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-4-hydrogen'];
+      const modelos = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
       let ultimoErro = '';
       for (const modelo of modelos) {
         try {
@@ -3315,7 +3379,7 @@ ${trecho.slice(0, 5500)}`;
 
       const tentativas = [
         {
-          modelo: 'gemini-3.8-flash-tts',
+          modelo: 'gemini-2.5-flash-preview-tts',
           body: {
             contents: [{
               role: 'user',
@@ -3336,7 +3400,7 @@ ${trecho.slice(0, 5500)}`;
           }
         },
         {
-          modelo: 'gemini-3.8-flash-lite-tts',
+          modelo: 'gemini-2.5-pro-preview-tts',
           body: {
             contents: [{
               role: 'user',
@@ -4029,6 +4093,7 @@ ${trecho.slice(0, 5500)}`;
         if (typeof window.verificarSenha === "function") await Promise.resolve(window.verificarSenha());
         document.getElementById("tela-login")?.classList.add("oculto");
         document.getElementById("tela-painel")?.classList.remove("oculto");
+        if (typeof inicializarPlataformaSanguis === "function") await inicializarPlataformaSanguis();
         if (typeof window.enviarCofreParaNuvem === "function") await window.enviarCofreParaNuvem();
         return;
       }
