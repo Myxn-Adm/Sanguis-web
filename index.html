@@ -1074,6 +1074,7 @@
               <button class="btn-sec" onclick="mudarPagina(1)">Próxima</button>
               <button onclick="ouvirPaginaAtual()">Ouvir Página</button>
               <button class="btn-sec" onclick="ouvirResumoAtual()">Ouvir Resumo</button>
+              <button type="button" class="btn-sec" id="btn-historico-audios-livro" onclick="abrirHistoricoAudiosLivro()">Histórico de Áudios (0)</button>
               <button class="btn-outline-red" onclick="concluirLivroAtualManual()">Concluir Obra</button>
               <label class="chk-label" title="Avança e narra automaticamente a página seguinte ao concluir a atual">
                 <input type="checkbox" id="chk-auto-avancar" checked>
@@ -1318,11 +1319,19 @@
       });
     }
 
-    async function salvarAudioCache(chave, blob) {
+    async function salvarAudioCache(chave, blob, meta = {}) {
       try {
         const db = await abrirAudioCacheDB();
         const tx = db.transaction('audios', 'readwrite');
-        tx.objectStore('audios').put({ id: chave, blob, ts: Date.now() });
+        tx.objectStore('audios').put({
+          id: chave,
+          blob,
+          ts: Date.now(),
+          livro: meta.livro || nomeLivroAtual || '',
+          pagina: meta.pagina || paginaAtual || 1,
+          voz: meta.voz || '',
+          trecho: meta.trecho || ''
+        });
       } catch {}
     }
 
@@ -1335,6 +1344,140 @@
           req.onerror = () => res(null);
         });
       } catch { return null; }
+    }
+
+    async function listarAudiosDoLivroAtual() {
+      if (!nomeLivroAtual) return [];
+      try {
+        const db = await abrirAudioCacheDB();
+        return await new Promise(res => {
+          const req = db.transaction('audios', 'readonly').objectStore('audios').getAll();
+          req.onsuccess = () => {
+            const todos = req.result || [];
+            const doLivro = todos.filter(item =>
+              item.livro === nomeLivroAtual ||
+              (item.id && item.id.startsWith(nomeLivroAtual + '_p'))
+            );
+            doLivro.sort((a, b) => (a.pagina || 0) - (b.pagina || 0) || (b.ts || 0) - (a.ts || 0));
+            res(doLivro);
+          };
+          req.onerror = () => res([]);
+        });
+      } catch { return []; }
+    }
+
+    async function atualizarContadorAudiosLivro() {
+      const btn = document.getElementById('btn-historico-audios-livro');
+      if (!btn) return;
+      const lista = await listarAudiosDoLivroAtual();
+      btn.textContent = `Histórico de Áudios (${lista.length})`;
+    }
+
+    async function tocarAudioHistoricoLivro(idEnc) {
+      const id = decodeURIComponent(idEnc);
+      const lista = await listarAudiosDoLivroAtual();
+      const item = lista.find(a => a.id === id);
+      if (!item || !item.blob) return alert('Áudio não encontrado no armazenamento local.');
+
+      pararAudio();
+      fecharModalUtilitarios();
+
+      if (item.pagina && pdfDoc) {
+        const blocoAnt = document.getElementById('page-block-' + paginaAtual);
+        if (blocoAnt) blocoAnt.classList.remove('ativa');
+        paginaAtual = item.pagina;
+        document.getElementById('pdf-pag-num').value = paginaAtual;
+        const blocoNovo = document.getElementById('page-block-' + paginaAtual);
+        if (blocoNovo) blocoNovo.classList.add('ativa');
+        rolarParaBlocoPagina(paginaAtual);
+      }
+
+      const player = document.getElementById('neural-player');
+      const btnBaixar = document.getElementById('btn-baixar-audio');
+      const status = document.getElementById('audio-status');
+
+      if (AUDIO_URL_ATUAL) URL.revokeObjectURL(AUDIO_URL_ATUAL);
+      AUDIO_URL_ATUAL = URL.createObjectURL(item.blob);
+      player.src = AUDIO_URL_ATUAL;
+      player.classList.remove('oculto');
+      player.playbackRate = parseFloat(document.getElementById('vel-audio').value);
+      btnBaixar.href = AUDIO_URL_ATUAL;
+      btnBaixar.classList.remove('oculto');
+      status.textContent = `Histórico: Página ${item.pagina || '?'} (${item.voz || 'Salvo'})`;
+      await player.play();
+    }
+
+    async function excluirAudioDoLivro(idEnc) {
+      const id = decodeURIComponent(idEnc);
+      try {
+        const db = await abrirAudioCacheDB();
+        await new Promise(res => {
+          const tx = db.transaction('audios', 'readwrite');
+          tx.objectStore('audios').delete(id);
+          tx.oncomplete = () => res();
+          tx.onerror = () => res();
+        });
+      } catch {}
+      await atualizarContadorAudiosLivro();
+      abrirHistoricoAudiosLivro();
+    }
+
+    async function limparAudiosDoLivroAtual() {
+      if (!confirm(`Apagar todos os áudios salvos de "${nomeLivroAtual}"?`)) return;
+      const lista = await listarAudiosDoLivroAtual();
+      try {
+        const db = await abrirAudioCacheDB();
+        await new Promise(res => {
+          const tx = db.transaction('audios', 'readwrite');
+          const store = tx.objectStore('audios');
+          for (const item of lista) store.delete(item.id);
+          tx.oncomplete = () => res();
+          tx.onerror = () => res();
+        });
+      } catch {}
+      await atualizarContadorAudiosLivro();
+      abrirHistoricoAudiosLivro();
+    }
+
+    async function abrirHistoricoAudiosLivro() {
+      if (!nomeLivroAtual) return alert('Abra um livro primeiro.');
+      const lista = await listarAudiosDoLivroAtual();
+
+      let corpoHtml = '';
+      if (!lista.length) {
+        corpoHtml = '<p style="color:var(--text-secondary);">Nenhum áudio salvo para este livro ainda. Clique em <strong>Ouvir Página</strong> para gravar automaticamente as páginas que você ler.</p>';
+      } else {
+        corpoHtml = lista.map(item => {
+          const idEnc = encodeURIComponent(item.id);
+          const dataFmt = item.ts ? new Date(item.ts).toLocaleString('pt-BR') : '';
+          const numPag = item.pagina || (item.id.match(/_p(\d+)_/)?.[1]) || '?';
+          return `
+            <div class="grifo-card-item" style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+              <div style="flex:1; min-width:0;">
+                <div style="font-size:0.74rem; color:var(--crimson-bright); font-weight:800; text-transform:uppercase; letter-spacing:0.5px;">
+                  Página ${escapeHtml(String(numPag))} ${item.voz ? `• Voz ${escapeHtml(item.voz)}` : ''} ${dataFmt ? `• ${escapeHtml(dataFmt)}` : ''}
+                </div>
+                ${item.trecho ? `<div style="font-size:0.84rem; color:#F4F4F6; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">"${escapeHtml(item.trecho)}"</div>` : ''}
+              </div>
+              <div style="display:flex; gap:6px; flex-shrink:0;">
+                <button type="button" onclick="tocarAudioHistoricoLivro('${idEnc}')">Ouvir</button>
+                <button type="button" class="btn-sec" onclick="excluirAudioDoLivro('${idEnc}')">Excluir</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      abrirModalUtilitarios(`
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px;">
+          <h3 style="margin:0; font-family:'Cinzel',serif;">Áudios Salvos — ${escapeHtml(nomeLivroAtual)}</h3>
+          <div style="display:flex; gap:8px;">
+            ${lista.length ? `<button type="button" class="btn-outline-red" onclick="limparAudiosDoLivroAtual()">Limpar Livro</button>` : ''}
+            <button type="button" class="btn-sec" onclick="fecharModalUtilitarios()">Fechar</button>
+          </div>
+        </div>
+        <div style="max-height:58vh; overflow-y:auto;">${corpoHtml}</div>
+      `);
     }
     let SESSAO_TOTP_SECRET = '';
     let AUDIO_URL_ATUAL = '';
@@ -3459,7 +3602,15 @@ ${trecho.slice(0, 5500)}`;
               INDICE_API_ATUAL = idx;
               SESSAO_API_KEY = chaveAtual;
               const blob = pcmOuWavParaBlob(part.inlineData.data, part.inlineData.mimeType);
-              if (ePaginaDoLivro) await salvarAudioCache(chaveAudio, blob);
+              if (ePaginaDoLivro) {
+                await salvarAudioCache(chaveAudio, blob, {
+                  livro: nomeLivroAtual,
+                  pagina: paginaAtual,
+                  voz: voz,
+                  trecho: limpo.slice(0, 140) + (limpo.length > 140 ? '...' : '')
+                });
+                await atualizarContadorAudiosLivro();
+              }
               await iniciarReproducaoBlob(blob, `${voz} • API #${idx + 1}/${totalChaves}`);
               return;
             }
@@ -3575,6 +3726,7 @@ ${trecho.slice(0, 5500)}`;
         document.getElementById('pdf-controles').classList.remove('oculto');
 
         await irParaPagina(paginaInicial, true);
+        await atualizarContadorAudiosLivro();
         indexarLivroEmSegundoPlano(meuLoadId);
       } catch (e) {
         status.textContent = 'Erro ao carregar documento: ' + e.message;
