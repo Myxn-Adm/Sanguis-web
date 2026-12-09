@@ -26,7 +26,7 @@
       --text-muted: #6B7280;
     }
 
-    * { box-sizing: border-box; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; }
+- { box-sizing: border-box; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; }
     body {
       margin: 0;
       background: radial-gradient(circle at 50% -10%, #1a0709 0%, var(--bg-void) 48%);
@@ -1287,7 +1287,55 @@
     const COVERS_CACHE_KEY = 'sanguis_gbooks_meta_v1';
 
     let OTP_VALIDADO = false;
+    
+   // COLE SUAS 20 CHAVES ABAIXO SEPARADAS APENAS POR VÍRGULA DENTRO DAS ASPAS:
+    const CHAVES_POOL_FIXAS = "JCUAV2T7Q6qpYOwssbBThen7xMvW_LCt9btWMJygNkLw,ISiPCmyHFRCsMkG2igWiECVJ0pcfjgdxWolqTJKgdfzA,KXnkIvGohVwidFyoYUZrXk5gN0ujByP-fUtiQK9rlp9A,INj8l5KqPnZD5v7xzzm7g-3NDT98HcTmI3GhrNr3IeYQ,LQ22aLjNg2hENYQinQLyXKYBjkJ31XehK0H2YTry7EDg,KwALv37hXxE2wFdiDYlFxKiRkPwh3_aBa0QZMEs8Th4g,Ix2QGLiQkSmPSbCcbPuv1h-QM4uDibwF-zjfc8YQjtGg,Lk-Eg1MsSeSTv80Li_mtRyEoCIOTJcTljYmyuTB28nOw,JW-c-xVTfxlSlwCf3FQAB28xhYSgbQb_OmQny5s6mqnA,LNS4mEM6loLz1I1bD4WJw_kMjVukSxUWtpb14oAmYQQw,LSyzg2sgvy3cdiWKiwpO_pafaLp7_GZpkY9cRCbMvxFA,JQ6zCYHbB7Rldo_RtDvdVMdoR2XTgGrtgLoJcT_PDogQ,L49UNvcC6Ru9jSqARAWP4Qwrlk6YvocEs0tZ0znV7CwQ,JLaV7BExKDIapflr79pb2huR_ydfUOjXUrgqJEvk66aA,Iw_VcuMpC6z-Jq8ZC3zBgH1VvIO4k-jSe_Teh4r2ZOAQ,J3nllhtvub-0AUA1H0C7rIBWQzylHeJhIz9lXkp5YH4w,JIZvaYlhvSP6sRe7Ynfh-R7Nish4jAyaBXUwnbZnvkZw,KmappmbbNwGG-_mlEkKzsolTSXnqXTjoXtrmDkNN-47w,JDFWHjnUiBojFR460EwAvzQkxBIdwe_Qo5PRVkEy9zfQ,L7gqzG5T9rXJsB1y4i71HqK4kNWDkV7lieiXqUwIy9hA,IJ6NdaFNscOyGaGNbQgaLGokiy-dSLIkP4H_ILunEB8g,LJGqx_8PDmQGIvGDYFHiyPuDS1foL_-RyaZgroNm4yPg,LMzwU3bgWtqPit1uLSKU8etPsKrYwzkwfTiY6w-5RcdA,ISpjnyYOMbq4BCi93Uj_yoKD8QMPn-uj3At1xft0UdEA,KRx17kJOyEQroqFV5HHrlhgF86slQ4o5Bur8joMkLLcg,K7tLrAhUQQ3Hkb_gpkQhhwyDfXJ9R5atADAfJBzFy7VQ,KAYv8sjXz7N90KLBktMqwiUYjev8cfqHWnE2sgeXY-8A,L3WfWuAz3hRsiIA8sSwMJxyUkZ4CImbg_HORcl7VT2Rw,JlkG7PoPuhYUdVBnk7C1Y0bP5tdJboRY-S9PCETz5MAQ,Lb9U57fGZuOpNqGaYTymAX0__FbIhRD9ZTVo8HTav2Ng,IghV2A0RMuzsodDUR778yMICgA4rj3Kvn4pFZcPaXHpg,I6gP8jo9LlxuiMQGEhvNazGMXJjgX6hUxti8HL6G3wRw";
+
     let SESSAO_API_KEY = '';
+    let INDICE_API_ATUAL = 0;
+
+    function obterPoolDeChaves() {
+      const prefixo = 'AQ.' + 'Ab8RN6';
+      const doCodigo = CHAVES_POOL_FIXAS
+        .split(',')
+        .map(k => k.trim())
+        .filter(k => k.length > 20)
+        .map(k => (k.startsWith('AIza') || k.startsWith('AQ.')) ? k : prefixo + k);
+      if (doCodigo.length > 0) return [...new Set(doCodigo)];
+      return SESSAO_API_KEY ? [SESSAO_API_KEY] : [];
+    }
+
+    function abrirAudioCacheDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open('SanguisAudioCacheDB', 1);
+        req.onupgradeneeded = e => {
+          if (!e.target.result.objectStoreNames.contains('audios')) {
+            e.target.result.createObjectStore('audios', { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function salvarAudioCache(chave, blob) {
+      try {
+        const db = await abrirAudioCacheDB();
+        const tx = db.transaction('audios', 'readwrite');
+        tx.objectStore('audios').put({ id: chave, blob, ts: Date.now() });
+      } catch {}
+    }
+
+    async function lerAudioCache(chave) {
+      try {
+        const db = await abrirAudioCacheDB();
+        return await new Promise(res => {
+          const req = db.transaction('audios', 'readonly').objectStore('audios').get(chave);
+          req.onsuccess = () => res(req.result?.blob || null);
+          req.onerror = () => res(null);
+        });
+      } catch { return null; }
+    }
     let SESSAO_TOTP_SECRET = '';
     let AUDIO_URL_ATUAL = '';
 
@@ -3356,52 +3404,73 @@ ${trecho.slice(0, 5500)}`;
         }
       ];
 
-      let ultimoErro = '';
-      for (const t of tentativas) {
-        try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${t.modelo}:generateContent?key=${SESSAO_API_KEY}`;
-          const r = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(t.body)
-          });
-          const d = await r.json();
-          const part = d.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data);
-          if (r.ok && part) {
-            const blob = pcmOuWavParaBlob(part.inlineData.data, part.inlineData.mimeType);
-            if (AUDIO_URL_ATUAL) URL.revokeObjectURL(AUDIO_URL_ATUAL);
-            AUDIO_URL_ATUAL = URL.createObjectURL(blob);
+      const chaveAudio = `${nomeLivroAtual}_p${paginaAtual}_${voz}_${limpo.slice(0, 40)}`;
+      const blobEmCache = ePaginaDoLivro ? await lerAudioCache(chaveAudio) : null;
 
-            player.src = AUDIO_URL_ATUAL;
-            player.classList.remove('oculto');
-            player.playbackRate = parseFloat(document.getElementById('vel-audio').value);
-            btnBaixar.href = AUDIO_URL_ATUAL;
-            btnBaixar.classList.remove('oculto');
-            status.textContent = `Narrando ${rotulo} (${voz})`;
+      const iniciarReproducaoBlob = async (blob, origemInfo) => {
+        if (AUDIO_URL_ATUAL) URL.revokeObjectURL(AUDIO_URL_ATUAL);
+        AUDIO_URL_ATUAL = URL.createObjectURL(blob);
+        player.src = AUDIO_URL_ATUAL;
+        player.classList.remove('oculto');
+        player.playbackRate = parseFloat(document.getElementById('vel-audio').value);
+        btnBaixar.href = AUDIO_URL_ATUAL;
+        btnBaixar.classList.remove('oculto');
+        status.textContent = `Narrando ${rotulo} (${origemInfo})`;
 
-            if (ePaginaDoLivro) {
-              player.onplay = () => requestAnimationFrame(atualizarDestaqueKaraoke);
-              player.onended = () => {
-                MAX_SEG_LIDO = SEGMENTS_ATUAIS.length - 1;
-                document.querySelectorAll('.tts-falando').forEach(el => el.classList.remove('tts-falando'));
-                finalizarLeituraEGrifarSeLeu();
-                if (MODO_LEITURA_LIVRO && document.getElementById('chk-auto-avancar').checked && paginaAtual < totalPaginas) {
-                  mudarPagina(1);
-                }
-              };
+        if (ePaginaDoLivro) {
+          player.onplay = () => requestAnimationFrame(atualizarDestaqueKaraoke);
+          player.onended = () => {
+            MAX_SEG_LIDO = SEGMENTS_ATUAIS.length - 1;
+            document.querySelectorAll('.tts-falando').forEach(el => el.classList.remove('tts-falando'));
+            finalizarLeituraEGrifarSeLeu();
+            if (MODO_LEITURA_LIVRO && document.getElementById('chk-auto-avancar').checked && paginaAtual < totalPaginas) {
+              mudarPagina(1);
             }
+          };
+        }
+        await player.play();
+        if (ePaginaDoLivro) requestAnimationFrame(atualizarDestaqueKaraoke);
+      };
 
-            await player.play();
-            if (ePaginaDoLivro) requestAnimationFrame(atualizarDestaqueKaraoke);
-            return;
+      if (blobEmCache) {
+        await iniciarReproducaoBlob(blobEmCache, `${voz} • Cache Offline`);
+        return;
+      }
+
+      const listaChaves = obterPoolDeChaves();
+      const totalChaves = Math.max(1, listaChaves.length);
+      let ultimoErro = '';
+
+      for (let tentativaChave = 0; tentativaChave < totalChaves; tentativaChave++) {
+        const idx = (INDICE_API_ATUAL + tentativaChave) % totalChaves;
+        const chaveAtual = listaChaves[idx] || SESSAO_API_KEY;
+
+        for (const t of tentativas) {
+          try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${t.modelo}:generateContent?key=${chaveAtual}`;
+            const r = await fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(t.body)
+            });
+            const d = await r.json();
+            const part = d.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data);
+            if (r.ok && part) {
+              INDICE_API_ATUAL = idx;
+              SESSAO_API_KEY = chaveAtual;
+              const blob = pcmOuWavParaBlob(part.inlineData.data, part.inlineData.mimeType);
+              if (ePaginaDoLivro) await salvarAudioCache(chaveAudio, blob);
+              await iniciarReproducaoBlob(blob, `${voz} • API #${idx + 1}/${totalChaves}`);
+              return;
+            }
+            ultimoErro = d.error?.message || `HTTP ${r.status}`;
+          } catch (e) {
+            ultimoErro = e.message;
           }
-          ultimoErro = d.error?.message || `HTTP ${r.status}`;
-        } catch (e) {
-          ultimoErro = e.message;
         }
       }
 
-      status.textContent = 'Falha na síntese de voz: ' + ultimoErro;
+      status.textContent = 'Todas as chaves atingiram o limite diário: ' + ultimoErro;
     }
 
     function atualizarVelocidade() {
@@ -3582,12 +3651,18 @@ ${trecho.slice(0, 5500)}`;
         }
       }
 
-      document.getElementById('pdf-resumo').textContent = 'Elaborando síntese...';
-      if (textoAtualPDF.length < 20) {
-        resumoAtualPDF = 'Página sem camada textual (capa, ilustração ou folha em branco).';
-      } else {
-        resumoAtualPDF = await chamarGemini(`Sintetize os pontos centrais desta página em no máximo 5 tópicos objetivos e claros:\n\n${textoAtualPDF.slice(0, 6000)}`);
+      resumoAtualPDF = '';
+      document.getElementById('pdf-resumo').innerHTML = '<span style="color:var(--text-secondary);">Síntese automática pausada para dedicar 100% da cota à voz neural.</span><br><br><button type="button" onclick="gerarSinteseSobDemanda()">Gerar Síntese Desta Página</button>';
+    }
+
+    async function gerarSinteseSobDemanda() {
+      if (!textoAtualPDF || textoAtualPDF.length < 20) {
+        resumoAtualPDF = 'Página sem camada textual.';
+        document.getElementById('pdf-resumo').textContent = resumoAtualPDF;
+        return;
       }
+      document.getElementById('pdf-resumo').textContent = 'Elaborando síntese executiva...';
+      resumoAtualPDF = await chamarGemini(`Sintetize os pontos centrais desta página em no máximo 5 tópicos objetivos e claros:\n\n${textoAtualPDF.slice(0, 6000)}`);
       document.getElementById('pdf-resumo').textContent = resumoAtualPDF;
     }
 
