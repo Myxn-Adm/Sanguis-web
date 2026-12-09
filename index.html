@@ -26,7 +26,7 @@
       --text-muted: #6B7280;
     }
 
-- { box-sizing: border-box; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; }
+* { box-sizing: border-box; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; }
     body {
       margin: 0;
       background: radial-gradient(circle at 50% -10%, #1a0709 0%, var(--bg-void) 48%);
@@ -1288,6 +1288,700 @@
     const COVERS_CACHE_KEY = 'sanguis_gbooks_meta_v1';
 
     let OTP_VALIDADO = false;
+    let VAULT_TOTP_SECRET = '';
+    let pdfDoc = null;
+    let totalPaginas = 0;
+    let paginaAtual = 1;
+    let nomeLivroAtual = '';
+    let textoAtualPDF = '';
+    let resumoAtualPDF = '';
+    let PAGINAS_CACHE = {};
+    let BOOK_HIGHLIGHTS = { manual: {}, auto: {} };
+    let MODO_LEITURA_LIVRO = false;
+    let SEGMENTS_ATUAIS = [];
+    let ULTIMO_SEG_DESTACADO = -1;
+    let MAX_SEG_LIDO = -1;
+    let CANETA_ATIVA = null;
+    let AUDIO_URL_ATUAL = null;
+    let PDF_LOAD_ID = 0;
+    let LIVRO_ATUAL_ID = null;
+
+    const PERSONAS = {
+      normal: 'Você é o Analista Estratégico do sistema SANGUIS. Responda em português do Brasil com clareza, precisão técnica, estrutura lógica e objetividade executiva.',
+      bope: 'Você é o Consultor Operacional Tático do sistema SANGUIS. Responda de forma direta, pragmática, focada em execução imediata, disciplina e tomada de decisão sob pressão.',
+      overdrive: 'Você é o Diretor Executivo do sistema SANGUIS. Analise cenários em alto nível, conectando estratégia, alavancagem, psicologia aplicada e eficiência máxima.'
+    };
+
+    const CATALOGO_BASE = [
+      { titulo: 'As 48 Leis do Poder', autor: 'Robert Greene', cat: 'estrategia', categoria: 'Estratégia & Poder', match: '98% Afinidade', preco: 'R$ 49,90', faixa: 'Físico ~R$ 49,90 • Kindle ~R$ 34,90', sinopse: 'Tratado clássico sobre dinâmica de poder, influência, leitura de intenções e posicionamento estratégico em ambientes competitivos.' },
+      { titulo: 'A Arte da Guerra', autor: 'Sun Tzu', cat: 'estrategia', categoria: 'Estratégia & Poder', match: '97% Afinidade', preco: 'R$ 24,90', faixa: 'Físico ~R$ 24,90 • Kindle ~R$ 12,90', sinopse: 'Princípios milenares de estratégia, economia de recursos, inteligência competitiva e vitória sem desgaste desnecessário.' },
+      { titulo: 'O Príncipe', autor: 'Nicolau Maquiavel', cat: 'estrategia', categoria: 'Estratégia & Poder', match: '95% Afinidade', preco: 'R$ 27,90', faixa: 'Físico ~R$ 27,90 • Kindle ~R$ 14,90', sinopse: 'Análise realista sobre conquista, manutenção de liderança, pragmatismo político e leitura de cenários.' },
+      { titulo: 'As Armas da Persuasão', autor: 'Robert B. Cialdini', cat: 'psicologia', categoria: 'Psicologia & Persuasão', match: '99% Afinidade', preco: 'R$ 44,90', faixa: 'Físico ~R$ 44,90 • Kindle ~R$ 29,90', sinopse: 'Os 6 gatilhos psicológicos universais que governam a influência humana, negociação e tomada de decisão.' },
+      { titulo: 'Como Fazer Amigos e Influenciar Pessoas', autor: 'Dale Carnegie', cat: 'psicologia', categoria: 'Psicologia & Persuasão', match: '96% Afinidade', preco: 'R$ 39,90', faixa: 'Físico ~R$ 39,90 • Kindle ~R$ 26,90', sinopse: 'Manual prático de comunicação interpessoal, liderança sem atrito e construção de alianças duradouras.' },
+      { titulo: 'Rápido e Devagar: Duas Formas de Pensar', autor: 'Daniel Kahneman', cat: 'psicologia', categoria: 'Psicologia & Persuasão', match: '95% Afinidade', preco: 'R$ 54,90', faixa: 'Físico ~R$ 54,90 • Kindle ~R$ 37,90', sinopse: 'Mapeamento profundo dos vieses cognitivos, heurísticas e arquitetura da decisão racional e intuitiva.' },
+      { titulo: 'Manual de Engenharia Mecânica (Marks)', autor: 'Eugene A. Avallone', cat: 'engenharia', categoria: 'Engenharia & Tecnologia', match: '96% Afinidade', preco: 'R$ 189,00', faixa: 'Técnico • Referência Industrial', sinopse: 'Compêndio técnico essencial de termodinâmica, resistência dos materiais, elementos de máquinas e processos fabris.' },
+      { titulo: 'Fundamentos da Termodinâmica', autor: 'Claus Borgnakke & Richard Sonntag', cat: 'engenharia', categoria: 'Engenharia & Tecnologia', match: '94% Afinidade', preco: 'R$ 165,00', faixa: 'Técnico • Engenharia', sinopse: 'Base rigorosa sobre energia, entropia, ciclos térmicos e sistemas industriais aplicados.' },
+      { titulo: 'Meditações', autor: 'Marco Aurélio', cat: 'mindset', categoria: 'Filosofia & Alta Performance', match: '97% Afinidade', preco: 'R$ 29,90', faixa: 'Físico ~R$ 29,90 • Kindle ~R$ 14,90', sinopse: 'Diário filosófico sobre autocontrole estoico, clareza mental sob caos e foco inabalável no dever.' },
+      { titulo: 'Hábitos Atômicos', autor: 'James Clear', cat: 'mindset', categoria: 'Filosofia & Alta Performance', match: '96% Afinidade', preco: 'R$ 42,90', faixa: 'Físico ~R$ 42,90 • Kindle ~R$ 29,90', sinopse: 'Método sistemático para construir rotinas de alta performance através de micro-ajustes compostos.' },
+      { titulo: 'O Investidor Inteligente', autor: 'Benjamin Graham', cat: 'financas', categoria: 'Finanças & Patrimônio', match: '95% Afinidade', preco: 'R$ 59,90', faixa: 'Físico ~R$ 59,90 • Kindle ~R$ 39,90', sinopse: 'Fundamentos de análise de valor, margem de segurança e proteção patrimonial de longo prazo.' },
+      { titulo: 'A Psicologia Financeira', autor: 'Morgan Housel', cat: 'financas', categoria: 'Finanças & Patrimônio', match: '96% Afinidade', preco: 'R$ 38,90', faixa: 'Físico ~R$ 38,90 • Kindle ~R$ 24,90', sinopse: 'Lições práticas sobre comportamento, gestão de risco e construção consistente de liberdade financeira.' }
+    ];
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function alternarOlho(id) {
+      const inp = document.getElementById(id);
+      if (inp) inp.type = inp.type === 'password' ? 'text' : 'password';
+    }
+
+    function b64ParaBytesCofre(b64) {
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+
+    function base32ParaBytesCofre(b32) {
+      const alf = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+      const limpo = (b32 || '').toUpperCase().replace(/[^A-Z2-7]/g, '');
+      let bits = '';
+      for (let i = 0; i < limpo.length; i++) {
+        const idx = alf.indexOf(limpo[i]);
+        if (idx >= 0) bits += idx.toString(2).padStart(5, '0');
+      }
+      const out = new Uint8Array(Math.floor(bits.length / 8));
+      for (let j = 0; j < out.length; j++) out[j] = parseInt(bits.slice(j * 8, j * 8 + 8), 2);
+      return out;
+    }
+
+    async function validarTotpCofre(segredo, codigo) {
+      const token = (codigo || '').trim();
+      if (!/^\d{6}$/.test(token)) return false;
+      if (!segredo) return true;
+      const key = await crypto.subtle.importKey('raw', base32ParaBytesCofre(segredo), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+      const step = Math.floor(Date.now() / 1000 / 30);
+      for (let w = -1; w <= 1; w++) {
+        const buf = new ArrayBuffer(8);
+        new DataView(buf).setUint32(4, step + w, false);
+        const hmac = new Uint8Array(await crypto.subtle.sign('HMAC', key, buf));
+        const off = hmac[hmac.length - 1] & 0x0f;
+        const num = (((hmac[off] & 0x7f) << 24) | ((hmac[off + 1] & 0xff) << 16) | ((hmac[off + 2] & 0xff) << 8) | (hmac[off + 3] & 0xff)) % 1000000;
+        if (num.toString().padStart(6, '0') === token) return true;
+      }
+      return false;
+    }
+
+    async function tentarDecifrarCofre(raw, senha) {
+      const salt = b64ParaBytesCofre(raw.salt);
+      const iv = b64ParaBytesCofre(raw.iv);
+      const ctB64 = raw.cipher || raw.dados || raw.ct || raw.ciphertext || raw.data;
+      if (!ctB64) throw new Error('Estrutura de cofre inválida.');
+      const ct = b64ParaBytesCofre(ctB64);
+
+      const baseKey = await crypto.subtle.importKey('raw', new TextEncoder().encode(senha), 'PBKDF2', false, ['deriveKey']);
+      for (const iter of [100000, 150000]) {
+        try {
+          const aesKey = await crypto.subtle.deriveKey(
+            { name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' },
+            baseKey,
+            { name: 'AES-GCM', length: 256 },
+            false,
+            ['decrypt']
+          );
+          const dec = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, ct);
+          return JSON.parse(new TextDecoder().decode(dec));
+        } catch {}
+      }
+      throw new Error('Senha Mestre incorreta ou cofre corrompido.');
+    }
+
+    async function desbloquearCofreComCredenciais() {
+      const errBox = document.getElementById('login-erro');
+      if (errBox) errBox.textContent = '';
+
+      const senha = (document.getElementById('login-senha')?.value || '').trim();
+      const otp = (document.getElementById('login-otp')?.value || '').trim();
+
+      if (!senha) {
+        if (errBox) errBox.textContent = 'Digite a Senha Mestre.';
+        return false;
+      }
+
+      const rawStr = localStorage.getItem(STORAGE_KEY);
+      if (!rawStr) {
+        if (errBox) errBox.textContent = window.ULTIMO_ERRO_NUVEM || 'Cofre não encontrado neste dispositivo.';
+        return false;
+      }
+
+      let vault;
+      try {
+        vault = await tentarDecifrarCofre(JSON.parse(rawStr), senha);
+      } catch (e) {
+        if (errBox) errBox.textContent = e.message || 'Senha Mestre incorreta ou cofre corrompido.';
+        return false;
+      }
+
+      const segredo = vault.totpSecret || vault.secret || vault.otpSecret || vault.mfaSecret || '';
+      if (segredo) {
+        const okOtp = await validarTotpCofre(segredo, otp);
+        if (!okOtp) {
+          if (errBox) errBox.textContent = 'Código 2FA (6 dígitos) inválido ou expirado.';
+          return false;
+        }
+      }
+
+      VAULT_TOTP_SECRET = segredo;
+      OTP_VALIDADO = true;
+      const pool = obterPoolDeChaves();
+      SESSAO_API_KEY = vault.apiKey || vault.key || vault.geminiKey || pool[0] || '';
+
+      document.getElementById('tela-login')?.classList.add('oculto');
+      if (localStorage.getItem(PROFILE_KEY)) {
+        document.getElementById('tela-questionario')?.classList.add('oculto');
+        document.getElementById('tela-painel')?.classList.remove('oculto');
+        await inicializarPlataformaSanguis();
+      } else {
+        document.getElementById('tela-questionario')?.classList.remove('oculto');
+      }
+      return true;
+    }
+
+    window.verificarOTP = async function () {
+      return await desbloquearCofreComCredenciais();
+    };
+
+    window.verificarSenha = async function () {
+      if (OTP_VALIDADO) return true;
+      return await desbloquearCofreComCredenciais();
+    };
+
+    function trancarPainel() {
+      pararAudio();
+      OTP_VALIDADO = false;
+      SESSAO_API_KEY = '';
+      sessionStorage.removeItem('sanguis_senha_sessao');
+      const sInp = document.getElementById('login-senha');
+      const oInp = document.getElementById('login-otp');
+      if (sInp) sInp.value = '';
+      if (oInp) oInp.value = '';
+      document.getElementById('tela-painel')?.classList.add('oculto');
+      document.getElementById('tela-questionario')?.classList.add('oculto');
+      document.getElementById('tela-login')?.classList.remove('oculto');
+    }
+
+    function mostrarQRBackup() {
+      const login = localStorage.getItem('sanguis_login_mestre') || 'Sanguis';
+      const segredo = VAULT_TOTP_SECRET || 'SEM_SEGREDO_2FA';
+      const uri = `otpauth://totp/SANGUIS:${encodeURIComponent(login)}?secret=${encodeURIComponent(segredo)}&issuer=SANGUIS`;
+      abrirModalUtilitarios(`
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h3 style="margin:0; font-family:'Cinzel',serif;">Chave Autenticadora (MFA)</h3>
+          <button type="button" class="btn-sec" onclick="fecharModalUtilitarios()">Fechar</button>
+        </div>
+        <div style="text-align:center;">
+          <div id="modal-qr-box" class="qr-box"></div>
+          <p style="font-size:0.84rem; color:var(--text-secondary);">Chave Base32: <strong style="color:#fff; letter-spacing:1px;">${escapeHtml(segredo)}</strong></p>
+        </div>
+      `);
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(document.getElementById('modal-qr-box'), { text: uri, width: 180, height: 180 });
+      }
+    }
+
+    function abrirAba(aba, btn) {
+      ['lib', 'pdf', 'chat', 'img'].forEach(id => {
+        document.getElementById('aba-' + id)?.classList.toggle('oculto', id !== aba);
+      });
+      document.querySelectorAll('header nav button').forEach(b => b.classList.remove('ativo'));
+      if (btn) btn.classList.add('ativo');
+    }
+
+    function abrirQuestionarioEdicao() {
+      try {
+        const p = JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}');
+        if (p.objetivo) document.getElementById('q-objetivo').value = p.objetivo;
+        if (p.temas) document.getElementById('q-temas').value = p.temas;
+        if (p.estilo) document.getElementById('q-estilo').value = p.estilo;
+        if (p.jaLidos) document.getElementById('q-jalidos').value = p.jaLidos;
+      } catch {}
+      document.getElementById('tela-painel')?.classList.add('oculto');
+      document.getElementById('tela-questionario')?.classList.remove('oculto');
+    }
+
+    async function salvarPerfilLeitura() {
+      const perfil = {
+        objetivo: document.getElementById('q-objetivo').value.trim() || 'Estratégia, tecnologia e alta performance',
+        temas: document.getElementById('q-temas').value.trim() || 'Psicologia, negócios, engenharia',
+        estilo: document.getElementById('q-estilo').value,
+        jaLidos: document.getElementById('q-jalidos').value.trim()
+      };
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(perfil));
+      document.getElementById('tela-questionario')?.classList.add('oculto');
+      document.getElementById('tela-painel')?.classList.remove('oculto');
+      await inicializarPlataformaSanguis();
+      gerarRecomendacoesNetflix();
+    }
+
+    // --- BANCO DE LIVROS OFFLINE (INDEXEDDB) ---
+    let BOOKS_DB_NAME_CACHE = null;
+
+    async function detectarNomeDBLivros() {
+      if (BOOKS_DB_NAME_CACHE) return BOOKS_DB_NAME_CACHE;
+      if (indexedDB.databases) {
+        try {
+          const dbs = await indexedDB.databases();
+          for (const info of dbs) {
+            if (!info.name || info.name === 'SanguisAudioCacheDB') continue;
+            const temBooks = await new Promise(res => {
+              const req = indexedDB.open(info.name);
+              req.onsuccess = () => {
+                const ok = req.result.objectStoreNames.contains('books');
+                req.result.close();
+                res(ok);
+              };
+              req.onerror = () => res(false);
+            });
+            if (temBooks) {
+              BOOKS_DB_NAME_CACHE = info.name;
+              return info.name;
+            }
+          }
+        } catch {}
+      }
+      BOOKS_DB_NAME_CACHE = 'SanguisLibraryDB';
+      return BOOKS_DB_NAME_CACHE;
+    }
+
+    async function abrirLivrosDB() {
+      const dbName = await detectarNomeDBLivros();
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(dbName, 1);
+        req.onupgradeneeded = e => {
+          if (!e.target.result.objectStoreNames.contains('books')) {
+            e.target.result.createObjectStore('books', { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function listarLivrosDB() {
+      try {
+        const db = await abrirLivrosDB();
+        return await new Promise(res => {
+          const req = db.transaction('books', 'readonly').objectStore('books').getAll();
+          req.onsuccess = () => res((req.result || []).sort((a, b) => (b.lastReadAt || b.addedAt || 0) - (a.lastReadAt || a.addedAt || 0)));
+          req.onerror = () => res([]);
+        });
+      } catch { return []; }
+    }
+
+    async function salvarLivroNoDB(book) {
+      const db = await abrirLivrosDB();
+      return new Promise((res, rej) => {
+        const tx = db.transaction('books', 'readwrite');
+        tx.objectStore('books').put(book);
+        tx.oncomplete = () => res();
+        tx.onerror = () => rej(tx.error);
+      });
+    }
+
+    async function excluirLivroDoDB(bookId) {
+      if (!confirm('Remover este livro do acervo offline?')) return;
+      const db = await abrirLivrosDB();
+      await new Promise(res => {
+        const tx = db.transaction('books', 'readwrite');
+        tx.objectStore('books').delete(bookId);
+        tx.oncomplete = () => res();
+        tx.onerror = () => res();
+      });
+      await renderizarAcervoOffline();
+    }
+
+    async function atualizarProgressoLivroAtual(pag, finished = false) {
+      if (!LIVRO_ATUAL_ID) return;
+      try {
+        const livros = await listarLivrosDB();
+        const book = livros.find(b => b.id === LIVRO_ATUAL_ID);
+        if (!book) return;
+        book.currentPage = pag;
+        book.lastReadAt = Date.now();
+        if (finished) book.finished = true;
+        await salvarLivroNoDB(book);
+        renderizarAcervoOffline();
+      } catch {}
+    }
+
+    async function concluirLivroAtualManual() {
+      if (!nomeLivroAtual) return;
+      await atualizarProgressoLivroAtual(totalPaginas || paginaAtual, true);
+      const concluido = nomeLivroAtual;
+      abrirAba('lib', document.getElementById('nav-btn-lib'));
+      await gerarRecomendacoesNetflix(concluido);
+    }
+
+    async function gerarCapaThumbPDF(doc) {
+      try {
+        const page = await doc.getPage(1);
+        const vp0 = page.getViewport({ scale: 1 });
+        const scale = Math.min(1.2, 240 / (vp0.width || 240));
+        const viewport = page.getViewport({ scale });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.floor(viewport.width));
+        canvas.height = Math.max(1, Math.floor(viewport.height));
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        return canvas.toDataURL('image/jpeg', 0.78);
+      } catch { return ''; }
+    }
+
+    async function adicionarLivrosNaBiblioteca(files) {
+      if (!files || !files.length) return;
+      const st = document.getElementById('lib-upload-status');
+      if (st) {
+        st.classList.remove('oculto');
+        st.textContent = `Importando ${files.length} arquivo(s)...`;
+      }
+      for (const file of files) {
+        if (!file.name.toLowerCase().endsWith('.pdf')) continue;
+        try {
+          const buffer = await file.arrayBuffer();
+          const doc = await pdfjsLib.getDocument({ data: buffer.slice(0) }).promise;
+          const coverDataUrl = await gerarCapaThumbPDF(doc);
+          const id = 'book_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+          await salvarLivroNoDB({
+            id,
+            title: file.name.replace(/\.pdf$/i, ''),
+            fileName: file.name,
+            size: file.size,
+            totalPages: doc.numPages,
+            currentPage: 1,
+            finished: false,
+            addedAt: Date.now(),
+            lastReadAt: Date.now(),
+            coverDataUrl,
+            data: buffer
+          });
+        } catch (e) {
+          console.warn('Erro ao importar PDF:', file.name, e);
+        }
+      }
+      if (st) st.textContent = 'Acervo atualizado com sucesso.';
+      await renderizarAcervoOffline();
+    }
+
+    function aoSoltarLivros(event) {
+      event.preventDefault();
+      event.currentTarget.classList.remove('dragover');
+      if (event.dataTransfer?.files?.length) {
+        adicionarLivrosNaBiblioteca(event.dataTransfer.files);
+      }
+    }
+
+    async function abrirLivroDaBiblioteca(bookId) {
+      const livros = await listarLivrosDB();
+      const book = livros.find(b => b.id === bookId);
+      if (!book || !book.data) return alert('Arquivo do livro não encontrado no armazenamento local.');
+      LIVRO_ATUAL_ID = book.id;
+      abrirAba('pdf', document.getElementById('nav-btn-pdf'));
+      await carregarBufferPDFNoLeitor(book.data, book.fileName || (book.title + '.pdf'), book.currentPage || 1);
+    }
+
+    function criarCardLivroOffline(book) {
+      const pct = book.totalPages > 0 ? Math.min(100, Math.round(((book.finished ? book.totalPages : (book.currentPage || 1)) / book.totalPages) * 100)) : 0;
+      const div = document.createElement('div');
+      div.className = 'book-poster';
+      div.dataset.search = `${book.title} ${book.fileName || ''}`.toLowerCase();
+
+      const coverHtml = book.coverDataUrl
+        ? `<img src="${book.coverDataUrl}" alt="${escapeHtml(book.title)}">`
+        : `<div class="poster-fallback"><div style="font-size:0.7rem;color:var(--crimson-bright);font-weight:800;">PDF OFFLINE</div><div style="font-weight:700;font-size:0.88rem;color:#fff;">${escapeHtml(book.title)}</div><div style="font-size:0.72rem;color:var(--text-secondary);">${book.totalPages || '?'} págs</div></div>`;
+
+      div.innerHTML = `
+        <div class="poster-cover" onclick="abrirLivroDaBiblioteca('${escapeHtml(book.id)}')">
+          ${coverHtml}
+          <span class="poster-badge offline">${book.finished ? 'Concluído' : `Pág. ${book.currentPage || 1}/${book.totalPages || '?'}`}</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill ${book.finished ? 'done' : ''}" style="width:${pct}%"></div></div>
+        <div class="poster-info">
+          <div class="poster-name" onclick="abrirLivroDaBiblioteca('${escapeHtml(book.id)}')">${escapeHtml(book.title)}</div>
+          <div class="poster-author">${pct}% concluído • Offline</div>
+          <div class="poster-actions">
+            <button type="button" onclick="abrirLivroDaBiblioteca('${escapeHtml(book.id)}')">Ler / Ouvir</button>
+            <button type="button" class="btn-sec" style="flex:0 0 auto;padding:6px 9px;" onclick="excluirLivroDoDB('${escapeHtml(book.id)}')" title="Remover">✕</button>
+          </div>
+        </div>
+      `;
+      return div;
+    }
+
+    async function renderizarAcervoOffline() {
+      const livros = await listarLivrosDB();
+      const countEl = document.getElementById('lib-count');
+      if (countEl) countEl.textContent = livros.length;
+
+      const shelfTodos = document.getElementById('shelf-todos');
+      const shelfHist = document.getElementById('shelf-historico');
+      const secCont = document.getElementById('sec-continuar');
+
+      if (shelfTodos) {
+        shelfTodos.innerHTML = livros.length
+          ? ''
+          : '<div style="color:var(--text-secondary); font-size:0.86rem; padding:12px;">Nenhum PDF offline importado ainda. Use o botão "Importar PDF Offline" acima.</div>';
+        for (const b of livros) shelfTodos.appendChild(criarCardLivroOffline(b));
+      }
+
+      const emAndamento = livros.filter(b => (b.currentPage || 1) > 1 || b.finished);
+      if (secCont && shelfHist) {
+        secCont.classList.toggle('oculto', emAndamento.length === 0);
+        shelfHist.innerHTML = '';
+        for (const b of emAndamento) shelfHist.appendChild(criarCardLivroOffline(b));
+      }
+    }
+
+    // --- CATÁLOGO EXTERNO, METADADOS & PLATAFORMAS ---
+    function obterCacheCapas() {
+      try { return JSON.parse(localStorage.getItem(COVERS_CACHE_KEY) || '{}'); } catch { return {}; }
+    }
+
+    async function buscarMetadadosGoogleBooks(titulo, autor = '') {
+      const chave = `${titulo}::${autor}`.toLowerCase();
+      const cache = obterCacheCapas();
+      if (cache[chave]) return cache[chave];
+      try {
+        const q = encodeURIComponent(`${titulo} ${autor}`.trim());
+        const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=1`);
+        const d = await r.json();
+        const info = d.items?.[0]?.volumeInfo || {};
+        const thumb = (info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || '').replace(/^http:/, 'https:');
+        const meta = { thumb, sinopse: info.description || '' };
+        cache[chave] = meta;
+        localStorage.setItem(COVERS_CACHE_KEY, JSON.stringify(cache));
+        return meta;
+      } catch {
+        return { thumb: '', sinopse: '' };
+      }
+    }
+
+    function criarCardCatalogoExterno(item, badge = 'CATÁLOGO', badgeClass = '') {
+      const chave = `${item.titulo}::${item.autor || ''}`.toLowerCase();
+      const meta = obterCacheCapas()[chave] || {};
+      const payload = encodeURIComponent(JSON.stringify(item));
+
+      const div = document.createElement('div');
+      div.className = 'book-poster';
+      div.dataset.search = `${item.titulo} ${item.autor || ''} ${item.categoria || ''}`.toLowerCase();
+
+      const coverHtml = meta.thumb
+        ? `<img src="${escapeHtml(meta.thumb)}" alt="${escapeHtml(item.titulo)}">`
+        : `<div class="poster-fallback"><div style="font-size:0.68rem;color:var(--crimson-bright);font-weight:800;">${escapeHtml(item.categoria || 'OBRA')}</div><div style="font-weight:700;font-size:0.88rem;color:#fff;">${escapeHtml(item.titulo)}</div><div style="font-size:0.74rem;color:var(--text-secondary);">${escapeHtml(item.autor || '')}</div></div>`;
+
+      div.innerHTML = `
+        <div class="poster-cover" onclick="abrirModalPlataformas('${payload}')">
+          ${coverHtml}
+          <span class="poster-badge ${badgeClass}">${escapeHtml(badge)}</span>
+          ${item.preco ? `<span class="poster-price-tag">${escapeHtml(item.preco)}</span>` : ''}
+        </div>
+        <div class="poster-info">
+          <div class="poster-name" onclick="abrirModalPlataformas('${payload}')">${escapeHtml(item.titulo)}</div>
+          <div class="poster-author">${escapeHtml(item.autor || 'Autor Diverso')}</div>
+          <div class="poster-actions">
+            <button type="button" onclick="abrirModalPlataformas('${payload}')">Onde Ler / Preços</button>
+          </div>
+        </div>
+      `;
+      return div;
+    }
+
+    function atualizarHeroShowcase(item) {
+      if (!item) return;
+      document.getElementById('hero-title').textContent = item.titulo || '';
+      document.getElementById('hero-author').textContent = item.autor || '';
+      document.getElementById('hero-match').textContent = item.match || '98% Afinidade';
+      document.getElementById('hero-price').textContent = item.preco ? `A partir de ${item.preco}` : 'Disponível';
+      document.getElementById('hero-cat').textContent = item.categoria || 'Curadoria';
+      document.getElementById('hero-desc').textContent = item.motivo || item.sinopse || '';
+
+      const payload = encodeURIComponent(JSON.stringify(item));
+      document.getElementById('hero-actions').innerHTML = `
+        <button onclick="abrirModalPlataformas('${payload}')">Comparar Plataformas & Preços</button>
+        <button class="btn-sec" onclick="document.getElementById('lib-file-input').click()">Importar PDF desta Obra</button>
+      `;
+
+      const chave = `${item.titulo}::${item.autor || ''}`.toLowerCase();
+      const meta = obterCacheCapas()[chave] || {};
+      const wrap = document.getElementById('hero-cover-wrap');
+      if (wrap) {
+        wrap.innerHTML = meta.thumb
+          ? `<img src="${escapeHtml(meta.thumb)}" alt="${escapeHtml(item.titulo)}">`
+          : `<div class="poster-fallback"><div style="font-size:0.75rem;color:var(--crimson-bright);font-weight:800;">DESTAQUE</div><div style="font-weight:700;font-size:1rem;color:#fff;">${escapeHtml(item.titulo)}</div><div style="font-size:0.8rem;color:var(--text-secondary);">${escapeHtml(item.autor || '')}</div></div>`;
+      }
+    }
+
+    function fecharModalPlataformas() {
+      document.getElementById('modal-plataformas')?.classList.add('oculto');
+    }
+
+    function abrirModalPlataformas(payloadEnc) {
+      let item = {};
+      try { item = JSON.parse(decodeURIComponent(payloadEnc)); } catch {}
+      const q = encodeURIComponent(`${item.titulo || ''} ${item.autor || ''}`.trim());
+
+      const plataformas = [
+        { nome: 'Amazon Brasil (Físico & Kindle)', desc: item.faixa || 'Entrega Prime e amostra grátis Kindle', url: `https://www.amazon.com.br/s?k=${q}&i=stripbooks` },
+        { nome: 'Estante Virtual', desc: 'Sebos e livrarias de todo o Brasil', url: `https://www.estantevirtual.com.br/busca?q=${q}` },
+        { nome: 'Mercado Livre', desc: 'Exemplares novos, usados e kits', url: `https://lista.mercadolivre.com.br/livros/${q}` },
+        { nome: 'Google Livros', desc: 'Prévia de capítulos e metadados', url: `https://www.google.com.br/search?tbm=bks&q=${q}` }
+      ];
+
+      document.getElementById('modal-plataformas-body').innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px;">
+          <div>
+            <div style="font-size:0.74rem; color:var(--crimson-bright); font-weight:800; text-transform:uppercase;">${escapeHtml(item.categoria || 'Obra Selecionada')}</div>
+            <h3 style="margin:4px 0; font-family:'Cinzel',serif;">${escapeHtml(item.titulo || '')}</h3>
+            <div style="font-size:0.86rem; color:var(--text-secondary);">${escapeHtml(item.autor || '')} ${item.preco ? `• Referência: <strong style="color:#fff;">${escapeHtml(item.preco)}</strong>` : ''}</div>
+          </div>
+          <button type="button" class="btn-sec" onclick="fecharModalPlataformas()">Fechar</button>
+        </div>
+        ${item.sinopse || item.motivo ? `<p style="font-size:0.88rem; color:#D1D5DB; line-height:1.55; margin-top:12px;">${escapeHtml(item.motivo || item.sinopse)}</p>` : ''}
+        <div class="plat-grid">
+          ${plataformas.map(p => `
+            <a class="plat-card" href="${p.url}" target="_blank" rel="noopener noreferrer">
+              <strong style="font-size:0.9rem; color:#fff;">${escapeHtml(p.nome)}</strong>
+              <span style="font-size:0.78rem; color:var(--text-secondary);">${escapeHtml(p.desc)}</span>
+              <span style="font-size:0.76rem; color:var(--crimson-bright); font-weight:700;">Abrir Plataforma ↗</span>
+            </a>
+          `).join('')}
+        </div>
+      `;
+      document.getElementById('modal-plataformas').classList.remove('oculto');
+    }
+
+    async function renderizarEstantesTematicas() {
+      const container = document.getElementById('estantes-tematicas');
+      if (!container) return;
+
+      const grupos = [
+        { cat: 'estrategia', titulo: 'Estratégia, Poder & Liderança' },
+        { cat: 'psicologia', titulo: 'Psicologia Comportamental & Persuasão' },
+        { cat: 'engenharia', titulo: 'Engenharia, Mecânica & Tecnologia' },
+        { cat: 'mindset', titulo: 'Filosofia & Alta Performance' },
+        { cat: 'financas', titulo: 'Finanças & Construção de Patrimônio' }
+      ];
+
+      await Promise.all(CATALOGO_BASE.map(it => buscarMetadadosGoogleBooks(it.titulo, it.autor)));
+
+      container.innerHTML = '';
+      for (const g of grupos) {
+        const itens = CATALOGO_BASE.filter(b => b.cat === g.cat);
+        const sec = document.createElement('div');
+        sec.className = 'shelf-section';
+        sec.dataset.cat = g.cat;
+        const shelfId = 'shelf-cat-' + g.cat;
+        sec.innerHTML = `
+          <div class="shelf-header"><h3 class="shelf-title">${g.titulo}</h3></div>
+          <div class="shelf-carousel-wrap">
+            <button class="paddle-btn paddle-left" onclick="rolarEstante('${shelfId}', -1)" aria-label="Anterior"><svg class="icon icon-lg" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg></button>
+            <div class="netflix-row" id="${shelfId}"></div>
+            <button class="paddle-btn paddle-right" onclick="rolarEstante('${shelfId}', 1)" aria-label="Próximo"><svg class="icon icon-lg" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></button>
+          </div>
+        `;
+        container.appendChild(sec);
+        const row = sec.querySelector('#' + shelfId);
+        for (const it of itens) row.appendChild(criarCardCatalogoExterno(it, it.match || 'DESTAQUE'));
+      }
+    }
+
+    function filtrarAssunto(cat, btn) {
+      document.querySelectorAll('.cat-tab').forEach(b => b.classList.remove('ativo'));
+      if (btn) btn.classList.add('ativo');
+      document.querySelectorAll('#aba-lib .shelf-section[data-cat]').forEach(sec => {
+        if (cat === 'todos') {
+          if (sec.id === 'sec-continuar') {
+            sec.classList.toggle('oculto', !sec.querySelector('#shelf-historico')?.children.length);
+          } else {
+            sec.classList.remove('oculto');
+          }
+        } else {
+          sec.classList.toggle('oculto', sec.dataset.cat !== cat);
+        }
+      });
+    }
+
+    function filtrarCatalogoAoDigitar(termo) {
+      const q = (termo || '').toLowerCase().trim();
+      document.querySelectorAll('#aba-lib .book-poster').forEach(card => {
+        const hay = card.dataset.search || card.textContent.toLowerCase();
+        card.style.display = (!q || hay.includes(q)) ? '' : 'none';
+      });
+    }
+
+    async function buscarLivrosWeb() {
+      const termo = document.getElementById('global-book-search')?.value.trim();
+      if (!termo) return;
+      const sec = document.getElementById('sec-busca-web');
+      const row = document.getElementById('shelf-busca-web');
+      const tit = document.getElementById('titulo-busca-web');
+      sec.classList.remove('oculto');
+      tit.textContent = `Pesquisando "${termo}"...`;
+      row.innerHTML = '';
+
+      try {
+        const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(termo)}&maxResults=12`);
+        const d = await r.json();
+        const items = d.items || [];
+        tit.textContent = `Resultados para "${termo}" (${items.length})`;
+        for (const v of items) {
+          const info = v.volumeInfo || {};
+          const titulo = info.title || 'Sem título';
+          const autor = (info.authors || ['Autor não informado']).join(', ');
+          const thumb = (info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || '').replace(/^http:/, 'https:');
+          const cache = obterCacheCapas();
+          cache[`${titulo}::${autor}`.toLowerCase()] = { thumb, sinopse: info.description || '' };
+          localStorage.setItem(COVERS_CACHE_KEY, JSON.stringify(cache));
+
+          const precoInfo = v.saleInfo?.retailPrice;
+          const preco = precoInfo ? `R$ ${Number(precoInfo.amount).toFixed(2).replace('.', ',')}` : '';
+          row.appendChild(criarCardCatalogoExterno({
+            titulo,
+            autor,
+            categoria: (info.categories || ['Pesquisa Web'])[0],
+            preco,
+            sinopse: info.description || ''
+          }, 'WEB'));
+        }
+      } catch {
+        tit.textContent = `Erro ao pesquisar "${termo}".`;
+      }
+    }
+
+    function rolarEstante(shelfId, dir) {
+      const el = document.getElementById(shelfId);
+      if (el) el.scrollBy({ left: dir * 640, behavior: 'smooth' });
+    }
+
+    async function inicializarPlataformaSanguis() {
+      await renderizarAcervoOffline();
+      await renderizarEstantesTematicas();
+      try {
+        const recsSalvas = JSON.parse(localStorage.getItem(RECS_KEY) || 'null');
+        if (Array.isArray(recsSalvas) && recsSalvas.length > 0) {
+          await renderizarEstanteRecomendados(recsSalvas);
+          atualizarHeroShowcase(recsSalvas[0]);
+        } else {
+          atualizarHeroShowcase(CATALOGO_BASE[0]);
+        }
+      } catch {
+        atualizarHeroShowcase(CATALOGO_BASE[0]);
+      }
+    }
     
    // COLE SUAS 20 CHAVES ABAIXO SEPARADAS APENAS POR VÍRGULA DENTRO DAS ASPAS:
     const CHAVES_POOL_FIXAS = "JCUAV2T7Q6qpYOwssbBThen7xMvW_LCt9btWMJygNkLw,ISiPCmyHFRCsMkG2igWiECVJ0pcfjgdxWolqTJKgdfzA,KXnkIvGohVwidFyoYUZrXk5gN0ujByP-fUtiQK9rlp9A,INj8l5KqPnZD5v7xzzm7g-3NDT98HcTmI3GhrNr3IeYQ,LQ22aLjNg2hENYQinQLyXKYBjkJ31XehK0H2YTry7EDg,KwALv37hXxE2wFdiDYlFxKiRkPwh3_aBa0QZMEs8Th4g,Ix2QGLiQkSmPSbCcbPuv1h-QM4uDibwF-zjfc8YQjtGg,Lk-Eg1MsSeSTv80Li_mtRyEoCIOTJcTljYmyuTB28nOw,JW-c-xVTfxlSlwCf3FQAB28xhYSgbQb_OmQny5s6mqnA,LNS4mEM6loLz1I1bD4WJw_kMjVukSxUWtpb14oAmYQQw,LSyzg2sgvy3cdiWKiwpO_pafaLp7_GZpkY9cRCbMvxFA,JQ6zCYHbB7Rldo_RtDvdVMdoR2XTgGrtgLoJcT_PDogQ,L49UNvcC6Ru9jSqARAWP4Qwrlk6YvocEs0tZ0znV7CwQ,JLaV7BExKDIapflr79pb2huR_ydfUOjXUrgqJEvk66aA,Iw_VcuMpC6z-Jq8ZC3zBgH1VvIO4k-jSe_Teh4r2ZOAQ,J3nllhtvub-0AUA1H0C7rIBWQzylHeJhIz9lXkp5YH4w,JIZvaYlhvSP6sRe7Ynfh-R7Nish4jAyaBXUwnbZnvkZw,KmappmbbNwGG-_mlEkKzsolTSXnqXTjoXtrmDkNN-47w,JDFWHjnUiBojFR460EwAvzQkxBIdwe_Qo5PRVkEy9zfQ,L7gqzG5T9rXJsB1y4i71HqK4kNWDkV7lieiXqUwIy9hA,IJ6NdaFNscOyGaGNbQgaLGokiy-dSLIkP4H_ILunEB8g,LJGqx_8PDmQGIvGDYFHiyPuDS1foL_-RyaZgroNm4yPg,LMzwU3bgWtqPit1uLSKU8etPsKrYwzkwfTiY6w-5RcdA,ISpjnyYOMbq4BCi93Uj_yoKD8QMPn-uj3At1xft0UdEA,KRx17kJOyEQroqFV5HHrlhgF86slQ4o5Bur8joMkLLcg,K7tLrAhUQQ3Hkb_gpkQhhwyDfXJ9R5atADAfJBzFy7VQ,KAYv8sjXz7N90KLBktMqwiUYjev8cfqHWnE2sgeXY-8A,L3WfWuAz3hRsiIA8sSwMJxyUkZ4CImbg_HORcl7VT2Rw,JlkG7PoPuhYUdVBnk7C1Y0bP5tdJboRY-S9PCETz5MAQ,Lb9U57fGZuOpNqGaYTymAX0__FbIhRD9ZTVo8HTav2Ng,IghV2A0RMuzsodDUR778yMICgA4rj3Kvn4pFZcPaXHpg,I6gP8jo9LlxuiMQGEhvNazGMXJjgX6hUxti8HL6G3wRw";
